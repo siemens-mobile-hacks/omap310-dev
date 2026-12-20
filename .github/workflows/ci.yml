@@ -1,0 +1,39 @@
+name: Disassembler files
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Build
+        run: |
+          perl tools/gen_headers.pl
+          git diff --exit-code include/gen
+          mkdir ./generated
+          perl tools/gen_symbols.pl ./generated
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: './generated'
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
