@@ -1,0 +1,3 @@
+[submodule "hwdb"]
+	path = hwdb
+	url = https://github.com/siemens-mobile-hacks/hwdb
