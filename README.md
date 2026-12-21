@@ -1,12 +1,15 @@
 # omap310-dev
 
-C headers for the TI OMAP310 (Siemens SX1).
-The OMAP310 has no public documentation; its description follows the public TI OMAP5910 documents.
+C headers for the TI OMAP310 of the Siemens SX1.
 
-The register descriptions live in [hwdb](https://github.com/siemens-mobile-hacks/hwdb) (`soc/omap/omap310.cfg`, `ip/ti/`), included here as the `hwdb` submodule.
-Regenerate `include/gen` after changing them:
+The OMAP310 has no public documentation.
+Its description follows the public TI OMAP5910 documents.
+
+The registers are described in [hwdb](https://github.com/siemens-mobile-hacks/hwdb) (`soc/omap/omap310.cfg`, `ip/ti/`), the `hwdb` submodule here.
+After changing them, regenerate `include/gen`:
 
 ```sh
+git submodule update --init
 hwdb/tools/gen_headers.pl omap include/gen
 ```
 
