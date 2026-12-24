@@ -617,6 +617,12 @@
 #define	UART_LCR_BREAK_EN						BIT(6)					 // Forces the transmitter output low
 #define	UART_LCR_DIV_EN							BIT(7)					 // Divisor latch enable: access to DLL, DLH and other registers
 
+/* Line control written as a whole to select a register map */
+#define	UART_LCR_MODE(base)						MMIO8((base) + 0x0C)
+#define	UART_LCR_MODE_MODE						GENMASK(7, 0)			 // Register map
+#define	UART_LCR_MODE_MODE_SHIFT				0
+#define	UART_LCR_MODE_MODE_CONFIG_B				0xBF
+
 /* Modem control */
 #define	UART_MCR(base)							MMIO8((base) + 0x10)
 #define	UART_MCR_DTR							BIT(0)					 // Forces DTR output to active (low)
