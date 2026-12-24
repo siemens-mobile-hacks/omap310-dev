@@ -10,3 +10,7 @@ emulator_args = ["--sim", "none"]
 [clock]
 devices = ["siemens-sx1"]
 emulator_args = ["--sim", "none"]
+
+[gpio]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim", "none"]
