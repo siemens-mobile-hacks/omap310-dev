@@ -2815,7 +2815,7 @@
 
 /* LCD timing 2 */
 #define	LCDC_LcdTiming2							MMIO32(LCDC_BASE + 0x0C)
-#define	LCDC_LcdTiming2_PCD						GENMASK(7, 0)				 // Pixel clock divider: pixel clock = LCD_CK / (2 * PCD)
+#define	LCDC_LcdTiming2_PCD						GENMASK(7, 0)				 // Pixel clock divider: pixel clock = LCD_CK / PCD
 #define	LCDC_LcdTiming2_PCD_SHIFT				0
 #define	LCDC_LcdTiming2_ACB						GENMASK(15, 8)				 // ac-bias pin frequency: line clocks per LCD.AC toggle
 #define	LCDC_LcdTiming2_ACB_SHIFT				8
