@@ -27,6 +27,10 @@ emulator_args = ["--sim", "none"]
 devices = ["siemens-sx1"]
 emulator_args = ["--sim", "none"]
 
+[mmc]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim", "none"]
+
 [mpuio]
 devices = ["siemens-sx1"]
 emulator_args = ["--sim", "none"]
