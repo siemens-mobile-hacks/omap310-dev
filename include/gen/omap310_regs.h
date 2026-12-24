@@ -919,12 +919,12 @@
 // Master/slave I2C controller (SPRU681B section 2.7, Table 3)
 #define	I2C_BASE						0xFFFB3800
 /* Module version */
-#define	I2C_REV							MMIO32(I2C_BASE + 0x00)
+#define	I2C_REV							MMIO16(I2C_BASE + 0x00)
 #define	I2C_REV_REV						GENMASK(7, 0)			 // Module version: major in bits 7-4, minor in bits 3-0
 #define	I2C_REV_REV_SHIFT				0
 
 /* Interrupt enable */
-#define	I2C_IE							MMIO32(I2C_BASE + 0x04)
+#define	I2C_IE							MMIO16(I2C_BASE + 0x04)
 #define	I2C_IE_AL_IE					BIT(0)					 // Arbitration lost interrupt enable
 #define	I2C_IE_NACK_IE					BIT(1)					 // No acknowledgment interrupt enable
 #define	I2C_IE_ARDY_IE					BIT(2)					 // Register access ready interrupt enable
@@ -932,7 +932,7 @@
 #define	I2C_IE_XRDY_IE					BIT(4)					 // Transmit data ready interrupt enable
 
 /* Status */
-#define	I2C_STAT						MMIO32(I2C_BASE + 0x08)
+#define	I2C_STAT						MMIO16(I2C_BASE + 0x08)
 #define	I2C_STAT_AL						BIT(0)					 // Arbitration lost
 #define	I2C_STAT_NACK					BIT(1)					 // No acknowledgment
 #define	I2C_STAT_ARDY					BIT(2)					 // Register access ready
@@ -946,7 +946,7 @@
 #define	I2C_STAT_SBD					BIT(15)					 // Single byte data in the last 16-bit read
 
 /* Interrupt vector */
-#define	I2C_IV							MMIO32(I2C_BASE + 0x0C)
+#define	I2C_IV							MMIO16(I2C_BASE + 0x0C)
 #define	I2C_IV_INTCODE					GENMASK(2, 0)			 // Interrupt code; reading clears the highest priority flag
 #define	I2C_IV_INTCODE_SHIFT			0
 #define	I2C_IV_INTCODE_NONE				0x0
@@ -957,18 +957,18 @@
 #define	I2C_IV_INTCODE_XRDY				0x5
 
 /* Buffer configuration */
-#define	I2C_BUF							MMIO32(I2C_BASE + 0x14)
+#define	I2C_BUF							MMIO16(I2C_BASE + 0x14)
 #define	I2C_BUF_XDMA_EN					BIT(7)					 // Transmit DMA channel enable
 #define	I2C_BUF_RDMA_EN					BIT(15)					 // Receive DMA channel enable
 
 /* Data counter */
-#define	I2C_CNT							MMIO32(I2C_BASE + 0x18)
+#define	I2C_CNT							MMIO16(I2C_BASE + 0x18)
 
 /* Transmit/receive FIFO data */
-#define	I2C_DATA						MMIO32(I2C_BASE + 0x1C)
+#define	I2C_DATA						MMIO16(I2C_BASE + 0x1C)
 
 /* Configuration */
-#define	I2C_CON							MMIO32(I2C_BASE + 0x24)
+#define	I2C_CON							MMIO16(I2C_BASE + 0x24)
 #define	I2C_CON_STT						BIT(0)					 // Start condition (master mode only)
 #define	I2C_CON_STP						BIT(1)					 // Stop condition (master mode only)
 #define	I2C_CON_RM						BIT(2)					 // Repeat mode (master mode only)
@@ -988,32 +988,32 @@
 #define	I2C_CON_I2C_EN					BIT(15)					 // I2C module enable
 
 /* Own address */
-#define	I2C_OA							MMIO32(I2C_BASE + 0x28)
+#define	I2C_OA							MMIO16(I2C_BASE + 0x28)
 #define	I2C_OA_OA						GENMASK(9, 0)			 // Own address
 #define	I2C_OA_OA_SHIFT					0
 
 /* Slave address */
-#define	I2C_SA							MMIO32(I2C_BASE + 0x2C)
+#define	I2C_SA							MMIO16(I2C_BASE + 0x2C)
 #define	I2C_SA_SA						GENMASK(9, 0)			 // Slave address
 #define	I2C_SA_SA_SHIFT					0
 
 /* Clock prescaler */
-#define	I2C_PSC							MMIO32(I2C_BASE + 0x30)
+#define	I2C_PSC							MMIO16(I2C_BASE + 0x30)
 #define	I2C_PSC_PSC						GENMASK(7, 0)			 // Prescale sampling clock divider value
 #define	I2C_PSC_PSC_SHIFT				0
 
 /* SCL low time control */
-#define	I2C_SCLL						MMIO32(I2C_BASE + 0x34)
+#define	I2C_SCLL						MMIO16(I2C_BASE + 0x34)
 #define	I2C_SCLL_SCLL					GENMASK(7, 0)			 // SCL low time
 #define	I2C_SCLL_SCLL_SHIFT				0
 
 /* SCL high time control */
-#define	I2C_SCLH						MMIO32(I2C_BASE + 0x38)
+#define	I2C_SCLH						MMIO16(I2C_BASE + 0x38)
 #define	I2C_SCLH_SCLH					GENMASK(7, 0)			 // SCL high time
 #define	I2C_SCLH_SCLH_SHIFT				0
 
 /* System test */
-#define	I2C_SYSTEST						MMIO32(I2C_BASE + 0x3C)
+#define	I2C_SYSTEST						MMIO16(I2C_BASE + 0x3C)
 #define	I2C_SYSTEST_SDA_O				BIT(0)					 // SDA line drive output value
 #define	I2C_SYSTEST_SDA_I				BIT(1)					 // SDA line sense input value
 #define	I2C_SYSTEST_SCL_O				BIT(2)					 // SCL line drive output value
