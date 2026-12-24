@@ -285,7 +285,11 @@ static bool uart_loopback(uint32_t *elapsed_us) {
 /* SPRU676 section 2.2: CONF_MOD_UART2_CLK_MODE_R selects the 48-MHz clock, which UART2 requests from the ULPD. */
 static void test_uart_48m(void) {
 	test_category("UART2 48-MHz clock");
+	/* SPRU671 section 14.2: MOD_CONF_CTRL_0 acts only in native mode. */
+	CONFIG_COMP_MODE_CTRL_0 = 0;
 	CONFIG_MOD_CONF_CTRL_0 |= CONFIG_MOD_CONF_CTRL_0_CONF_MOD_UART2_CLK_MODE_R;
+	test_eq_u32("no request in compatibility mode", 0, ULPD_STATUS_REQ_REG & ULPD_STATUS_REQ_REG_UART2_DPLL_REQ);
+	CONFIG_COMP_MODE_CTRL_0 = CONFIG_COMP_MODE_CTRL_0_CONF_COMPATIBILITY_R_NATIVE_MODE;
 	test_check("UART2 DPLL request", ULPD_STATUS_REQ_REG & ULPD_STATUS_REQ_REG_UART2_DPLL_REQ);
 
 	uint32_t elapsed_us = 0;
