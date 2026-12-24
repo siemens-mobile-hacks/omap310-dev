@@ -1,0 +1,12 @@
+# The SX1 SIM card is wired to the E-GOLD+ modem, which the emulator does not model yet.
+[timer]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim", "none"]
+
+[uart]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim", "none"]
+
+[clock]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim", "none"]
