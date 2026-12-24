@@ -11,6 +11,11 @@
 #define LOOPBACK_BYTES			16
 #define TRANSFER_TIME_US		(LOOPBACK_BYTES * FRAME_BITS * 1000000 / BAUD_RATE)
 #define TIMEOUT_MS				100
+#define FRAME_TIME_US			(FRAME_BITS * 1000000 / BAUD_RATE)
+/* SPRS197D Table 2-3: Y5 carries UART2.CTS in mode 0 and GPIO7 in mode 2. */
+#define Y5_UART2_CTS			0
+#define Y5_GPIO7				2
+#define IIR_SOURCE				(UART_IIR_IT_TYPE | UART_IIR_IT_PENDING)
 
 static void test_reset_values(void) {
 	test_category("Reset values");
@@ -80,10 +85,79 @@ static void test_interrupts(void) {
 	UART_IER(UART) = 0;
 }
 
+static void uart_write_efr(uint8_t efr) {
+	uint8_t lcr = UART_LCR(UART);
+
+	UART_LCR_MODE(UART) = UART_LCR_MODE_MODE_CONFIG_B;
+	UART_EFR(UART) = efr;
+	UART_LCR(UART) = lcr;
+}
+
+static void uart_select_cts_pad(uint32_t mode) {
+	uint32_t mux = CONFIG_FUNC_MUX_CTRL_C & ~CONFIG_FUNC_MUX_CTRL_C_CONF_CTS2_R;
+
+	CONFIG_FUNC_MUX_CTRL_C = mux | (mode << CONFIG_FUNC_MUX_CTRL_C_CONF_CTS2_R_SHIFT);
+}
+
+static void uart_wait_us(uint32_t us) {
+	stopwatch_t start = stopwatch_get();
+
+	while (stopwatch_elapsed_us(start) < us);
+}
+
+/* SPRU676 Tables 21, 22 and 24: in loopback mode MCR[1] and MCR[0] drive the CTS and DSR status of MSR. */
+static void test_modem_status_loopback(void) {
+	test_category("Modem status in loopback mode");
+	UART_MCR(UART) = UART_MCR_LOOPBACK_EN;
+	(void) UART_MSR(UART);
+	UART_IER(UART) = UART_IER_MODEM_STS_IT;
+
+	UART_MCR(UART) = UART_MCR_LOOPBACK_EN | UART_MCR_RTS;
+	test_eq_u32("modem status interrupt", UART_IIR_IT_TYPE_MODEM, UART_IIR(UART) & IIR_SOURCE);
+	test_eq_u32("MCR[1] activates CTS", UART_MSR_NCTS_STS | UART_MSR_CTS_STS, UART_MSR(UART));
+	test_eq_u32("reading MSR clears the change", UART_MSR_NCTS_STS, UART_MSR(UART));
+	test_eq_u32("interrupt released", UART_IIR_IT_PENDING_NONE, UART_IIR(UART) & IIR_SOURCE);
+
+	UART_MCR(UART) = UART_MCR_LOOPBACK_EN | UART_MCR_DTR;
+	test_eq_u32("MCR[0] activates DSR", UART_MSR_NDSR_STS | UART_MSR_DSR_STS | UART_MSR_CTS_STS, UART_MSR(UART));
+	UART_IER(UART) = 0;
+	UART_MCR(UART) = 0;
+}
+
+/*
+ * SPRU676 section 5.9 and Table 24: the CTS pin stops the transmitter with automatic CTS and raises the CTS
+ * interrupt when it turns inactive. On the SX1 the modem keeps M_IPC_RTS, the CTS input of UART2, active; GPIO7 mode
+ * of the pad leaves the input inactive.
+ */
+static void test_cts_pin(void) {
+	test_category("CTS pin");
+	uart_write_efr(UART_EFR_ENHANCED_EN | UART_EFR_AUTO_CTS_EN);
+	(void) UART_MSR(UART);
+	test_eq_u32("CTS active", UART_MSR_NCTS_STS, UART_MSR(UART));
+
+	UART_IER(UART) = UART_IER_CTS_IT;
+	uart_select_cts_pad(Y5_GPIO7);
+	test_eq_u32("CTS interrupt", UART_IIR_IT_TYPE_CTS_RTS_DSR, UART_IIR(UART) & IIR_SOURCE);
+	test_eq_u32("reading IIR clears it", UART_IIR_IT_PENDING_NONE, UART_IIR(UART) & IIR_SOURCE);
+	test_eq_u32("CTS inactive", UART_MSR_CTS_STS, UART_MSR(UART));
+
+	UART_THR(UART) = 0x55;
+	uart_wait_us(2 * FRAME_TIME_US);
+	test_eq_u32("transmitter halted", 0, UART_LSR(UART) & UART_LSR_TX_SR_E);
+	uart_select_cts_pad(Y5_UART2_CTS);
+	uart_wait_us(2 * FRAME_TIME_US);
+	test_eq_u32("transmitter resumes", UART_LSR_TX_SR_E, UART_LSR(UART) & UART_LSR_TX_SR_E);
+
+	UART_IER(UART) = 0;
+	uart_write_efr(0);
+}
+
 int main(void) {
 	test_start("UART test");
 	test_reset_values();
 	test_loopback();
 	test_interrupts();
+	test_modem_status_loopback();
+	test_cts_pin();
 	return test_finish();
 }
