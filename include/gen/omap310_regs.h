@@ -516,19 +516,19 @@
 #define	UART3									0xFFFB9800
 
 /* Divisor latch low */
-#define	UART_DLL(base)							MMIO32((base) + 0x00)
+#define	UART_DLL(base)							MMIO8((base) + 0x00)
 
 /* Receive holding */
-#define	UART_RHR(base)							MMIO32((base) + 0x00)
+#define	UART_RHR(base)							MMIO8((base) + 0x00)
 
 /* Transmit holding */
-#define	UART_THR(base)							MMIO32((base) + 0x00)
+#define	UART_THR(base)							MMIO8((base) + 0x00)
 
 /* Divisor latch high */
-#define	UART_DLH(base)							MMIO32((base) + 0x04)
+#define	UART_DLH(base)							MMIO8((base) + 0x04)
 
 /* Interrupt enable */
-#define	UART_IER(base)							MMIO32((base) + 0x04)
+#define	UART_IER(base)							MMIO8((base) + 0x04)
 #define	UART_IER_RHR_IT							BIT(0)					 // Enables the RHR interrupt and time-out interrupt
 #define	UART_IER_THR_IT							BIT(1)					 // Enables the THR interrupt
 #define	UART_IER_LAST_RX_BYTE_IT				BIT(2)					 // SIR: enables the last byte of the frame in the RX FIFO interrupt
@@ -544,7 +544,7 @@
 #define	UART_IER_EOF_IT							BIT(7)					 // SIR: enables the received EOF interrupt
 
 /* Enhanced feature */
-#define	UART_EFR(base)							MMIO32((base) + 0x08)
+#define	UART_EFR(base)							MMIO8((base) + 0x08)
 #define	UART_EFR_SW_FLOW_CONTROL				GENMASK(3, 0)			 // Software flow control options (SPRU676 Table 26)
 #define	UART_EFR_SW_FLOW_CONTROL_SHIFT			0
 #define	UART_EFR_ENHANCED_EN					BIT(4)					 // Enables writing to IER[7:4], FCR[5:4] and MCR[7:5]
@@ -553,7 +553,7 @@
 #define	UART_EFR_AUTO_CTS_EN					BIT(7)					 // Automatic CTS flow control enable
 
 /* FIFO control */
-#define	UART_FCR(base)							MMIO32((base) + 0x08)
+#define	UART_FCR(base)							MMIO8((base) + 0x08)
 #define	UART_FCR_FIFO_EN						BIT(0)					 // Enables the transmit and receive FIFOs
 #define	UART_FCR_RX_FIFO_CLEAR					BIT(1)					 // Clears the receive FIFO; returns to 0 after clearing
 #define	UART_FCR_TX_FIFO_CLEAR					BIT(2)					 // Clears the transmit FIFO; returns to 0 after clearing
@@ -574,7 +574,7 @@
 #define	UART_FCR_RX_FIFO_TRIG_CHARS_60			0xC0
 
 /* Interrupt identification */
-#define	UART_IIR(base)							MMIO32((base) + 0x08)
+#define	UART_IIR(base)							MMIO8((base) + 0x08)
 #define	UART_IIR_IT_PENDING						BIT(0)					 // Interrupt pending
 #define	UART_IIR_IT_PENDING_PENDING				0x0
 #define	UART_IIR_IT_PENDING_NONE				0x1
@@ -599,7 +599,7 @@
 #define	UART_IIR_EOF_IT							BIT(7)					 // SIR: received EOF interrupt is active
 
 /* Line control */
-#define	UART_LCR(base)							MMIO32((base) + 0x0C)
+#define	UART_LCR(base)							MMIO8((base) + 0x0C)
 #define	UART_LCR_CHAR_LENGTH					GENMASK(1, 0)			 // Word length
 #define	UART_LCR_CHAR_LENGTH_SHIFT				0
 #define	UART_LCR_CHAR_LENGTH_BITS_5				0x0
@@ -618,7 +618,7 @@
 #define	UART_LCR_DIV_EN							BIT(7)					 // Divisor latch enable: access to DLL, DLH and other registers
 
 /* Modem control */
-#define	UART_MCR(base)							MMIO32((base) + 0x10)
+#define	UART_MCR(base)							MMIO8((base) + 0x10)
 #define	UART_MCR_DTR							BIT(0)					 // Forces DTR output to active (low)
 #define	UART_MCR_RTS							BIT(1)					 // Forces RTS output to active (low)
 #define	UART_MCR_LOOPBACK_EN					BIT(4)					 // Enables the local loopback mode
@@ -627,10 +627,10 @@
 #define	UART_MCR_CLKSEL							BIT(7)					 // Divides clock input by 4
 
 /* XON1 character; ADDR1 address 1 in UART3 SIR mode */
-#define	UART_XON1(base)							MMIO32((base) + 0x10)
+#define	UART_XON1(base)							MMIO8((base) + 0x10)
 
 /* Line status */
-#define	UART_LSR(base)							MMIO32((base) + 0x14)
+#define	UART_LSR(base)							MMIO8((base) + 0x14)
 #define	UART_LSR_RX_FIFO_E						BIT(0)					 // At least one data character is in the RX FIFO
 #define	UART_LSR_RX_OE							BIT(1)					 // Overrun error
 #define	UART_LSR_RX_PE							BIT(2)					 // Parity error in the data being read from the RX FIFO
@@ -641,7 +641,7 @@
 #define	UART_LSR_RX_FIFO_STS					BIT(7)					 // At least one parity error, framing error or break indication in the RX FIFO
 
 /* Line status in SIR mode (UART3 only) */
-#define	UART_SIR_LSR(base)						MMIO32((base) + 0x14)
+#define	UART_SIR_LSR(base)						MMIO8((base) + 0x14)
 #define	UART_SIR_LSR_RX_FIFO_E					BIT(0)					 // No data is in the RX FIFO
 #define	UART_SIR_LSR_STS_FIFO_E					BIT(1)					 // Status FIFO is empty
 #define	UART_SIR_LSR_CRC						BIT(2)					 // CRC error in the frame at the top of the status FIFO
@@ -652,40 +652,40 @@
 #define	UART_SIR_LSR_THR_EMPTY					BIT(7)					 // Transmit hold register is empty
 
 /* XON2 character; ADDR2 address 2 in UART3 SIR mode */
-#define	UART_XON2(base)							MMIO32((base) + 0x14)
+#define	UART_XON2(base)							MMIO8((base) + 0x14)
 
 /* Modem status */
-#define	UART_MSR(base)							MMIO32((base) + 0x18)
+#define	UART_MSR(base)							MMIO8((base) + 0x18)
 #define	UART_MSR_CTS_STS						BIT(0)					 // CTS input (or MCR[1] in loopback) has changed state; cleared on read
 #define	UART_MSR_DSR_STS						BIT(1)					 // DSR input (or MCR[0] in loopback) has changed state; cleared on read
 #define	UART_MSR_NCTS_STS						BIT(4)					 // Complement of the CTS input
 #define	UART_MSR_NDSR_STS						BIT(5)					 // Complement of the DSR input
 
 /* Transmission control */
-#define	UART_TCR(base)							MMIO32((base) + 0x18)
+#define	UART_TCR(base)							MMIO8((base) + 0x18)
 #define	UART_TCR_RX_FIFO_TRIG_HALT				GENMASK(3, 0)			 // RX FIFO trigger level to halt transmission, in steps of 4
 #define	UART_TCR_RX_FIFO_TRIG_HALT_SHIFT		0
 #define	UART_TCR_RX_FIFO_TRIG_START				GENMASK(7, 4)			 // RX FIFO trigger level to restore transmission, in steps of 4
 #define	UART_TCR_RX_FIFO_TRIG_START_SHIFT		4
 
 /* XOFF1 character */
-#define	UART_XOFF1(base)						MMIO32((base) + 0x18)
+#define	UART_XOFF1(base)						MMIO8((base) + 0x18)
 
 /* Scratchpad */
-#define	UART_SPR(base)							MMIO32((base) + 0x1C)
+#define	UART_SPR(base)							MMIO8((base) + 0x1C)
 
 /* Trigger level */
-#define	UART_TLR(base)							MMIO32((base) + 0x1C)
+#define	UART_TLR(base)							MMIO8((base) + 0x1C)
 #define	UART_TLR_TX_FIFO_TRIG_DMA				GENMASK(3, 0)			 // Transmit FIFO trigger level
 #define	UART_TLR_TX_FIFO_TRIG_DMA_SHIFT			0
 #define	UART_TLR_RX_FIFO_TRIG_DMA				GENMASK(7, 4)			 // Receive FIFO trigger level
 #define	UART_TLR_RX_FIFO_TRIG_DMA_SHIFT			4
 
 /* XOFF2 character */
-#define	UART_XOFF2(base)						MMIO32((base) + 0x1C)
+#define	UART_XOFF2(base)						MMIO8((base) + 0x1C)
 
 /* Mode definition 1 */
-#define	UART_MDR1(base)							MMIO32((base) + 0x20)
+#define	UART_MDR1(base)							MMIO8((base) + 0x20)
 #define	UART_MDR1_MODE_SELECT					GENMASK(2, 0)			 // Mode of operation
 #define	UART_MDR1_MODE_SELECT_SHIFT				0
 #define	UART_MDR1_MODE_SELECT_UART				0x0
@@ -701,7 +701,7 @@
 #define	UART_MDR1_FRAME_END_MODE_SET_EOT		0x80
 
 /* Mode definition 2 (UART3 only) */
-#define	UART_MDR2(base)							MMIO32((base) + 0x24)
+#define	UART_MDR2(base)							MMIO8((base) + 0x24)
 #define	UART_MDR2_STS_FIFO_TRIG					GENMASK(2, 1)			 // Frame status FIFO threshold
 #define	UART_MDR2_STS_FIFO_TRIG_SHIFT			1
 #define	UART_MDR2_STS_FIFO_TRIG_ENTRIES_1		0x0
@@ -712,48 +712,48 @@
 #define	UART_MDR2_DIV_1_6M_SHIFT				3
 
 /* Status FIFO line status (UART3 only) */
-#define	UART_SFLSR(base)						MMIO32((base) + 0x28)
+#define	UART_SFLSR(base)						MMIO8((base) + 0x28)
 #define	UART_SFLSR_CRC_ERROR					BIT(1)					 // CRC error in the frame at the top of the FIFO
 #define	UART_SFLSR_ABORT_DETECT					BIT(2)					 // Abort pattern detected in the frame at the top of the FIFO
 #define	UART_SFLSR_FRAME_LENGTH_ERROR			BIT(3)					 // Frame-length error in the frame at the top of the FIFO
 #define	UART_SFLSR_OE_ERROR						BIT(4)					 // Overrun error in the RX FIFO when the frame at the top of the FIFO was received
 
 /* Transmit frame length low (UART3 only) */
-#define	UART_TXFLL(base)						MMIO32((base) + 0x28)
+#define	UART_TXFLL(base)						MMIO8((base) + 0x28)
 
 /* Resume: dummy read restarts the halted TX or RX (UART3 only) */
-#define	UART_RESUME(base)						MMIO32((base) + 0x2C)
+#define	UART_RESUME(base)						MMIO8((base) + 0x2C)
 
 /* Transmit frame length high (UART3 only) */
-#define	UART_TXFLH(base)						MMIO32((base) + 0x2C)
+#define	UART_TXFLH(base)						MMIO8((base) + 0x2C)
 #define	UART_TXFLH_TXFLH						GENMASK(4, 0)			 // MSB part of the frame length
 #define	UART_TXFLH_TXFLH_SHIFT					0
 
 /* Received frame length low (UART3 only) */
-#define	UART_RXFLL(base)						MMIO32((base) + 0x30)
+#define	UART_RXFLL(base)						MMIO8((base) + 0x30)
 
 /* Status FIFO low: LSB part of the frame length (UART3 only) */
-#define	UART_SFREGL(base)						MMIO32((base) + 0x30)
+#define	UART_SFREGL(base)						MMIO8((base) + 0x30)
 
 /* Received frame length high (UART3 only) */
-#define	UART_RXFLH(base)						MMIO32((base) + 0x34)
+#define	UART_RXFLH(base)						MMIO8((base) + 0x34)
 #define	UART_RXFLH_RXFLH						GENMASK(3, 0)			 // MSB part of the maximum receive frame length
 #define	UART_RXFLH_RXFLH_SHIFT					0
 
 /* Status FIFO high (UART3 only) */
-#define	UART_SFREGH(base)						MMIO32((base) + 0x34)
+#define	UART_SFREGH(base)						MMIO8((base) + 0x34)
 #define	UART_SFREGH_SFREGH						GENMASK(3, 0)			 // MSB part of the frame length
 #define	UART_SFREGH_SFREGH_SHIFT				0
 
 /* BOF control (UART3 only) */
-#define	UART_BLR(base)							MMIO32((base) + 0x38)
+#define	UART_BLR(base)							MMIO8((base) + 0x38)
 #define	UART_BLR_XBOF_TYPE						BIT(6)					 // SIR XBOF select
 #define	UART_BLR_XBOF_TYPE_FF					0x0
 #define	UART_BLR_XBOF_TYPE_C0					0x40
 #define	UART_BLR_STS_FIFO_RESET					BIT(7)					 // Status FIFO reset; self-clearing
 
 /* Autobauding status (UART1 and UART2 only) */
-#define	UART_UASR(base)							MMIO32((base) + 0x38)
+#define	UART_UASR(base)							MMIO8((base) + 0x38)
 #define	UART_UASR_SPEED							GENMASK(4, 0)			 // Identified speed
 #define	UART_UASR_SPEED_SHIFT					0
 #define	UART_UASR_SPEED_NONE					0x0
@@ -778,7 +778,7 @@
 #define	UART_UASR_PARITY_TYPE_ODD				0xC0
 
 /* Auxiliary control (UART3 only) */
-#define	UART_ACREG(base)						MMIO32((base) + 0x3C)
+#define	UART_ACREG(base)						MMIO8((base) + 0x3C)
 #define	UART_ACREG_EOT_EN						BIT(0)					 // End of transmission: set before writing the last byte in the set-EOT frame closing method
 #define	UART_ACREG_ABORT_EN						BIT(1)					 // Aborts the frame transmission
 #define	UART_ACREG_SCTX_EN						BIT(2)					 // Store and controlled TX start; self-clearing
@@ -792,10 +792,10 @@
 #define	UART_ACREG_PULSE_TYPE_US_1_6			0x80
 
 /* DIV1.6: LSB part of the 1.6-us pulse divisor (UART3 only) */
-#define	UART_DIV16(base)						MMIO32((base) + 0x3C)
+#define	UART_DIV16(base)						MMIO8((base) + 0x3C)
 
 /* Supplementary control */
-#define	UART_SCR(base)							MMIO32((base) + 0x40)
+#define	UART_SCR(base)							MMIO8((base) + 0x40)
 #define	UART_SCR_DMA_MODE_CTL					BIT(0)					 // DMA mode source
 #define	UART_SCR_DMA_MODE_CTL_FCR				0x0
 #define	UART_SCR_DMA_MODE_CTL_SCR				0x1
@@ -812,19 +812,19 @@
 #define	UART_SCR_RX_TRIG_GRANU1					BIT(7)					 // Enables the granularity of 1 for the RX trigger level
 
 /* Supplementary status */
-#define	UART_SSR(base)							MMIO32((base) + 0x44)
+#define	UART_SSR(base)							MMIO8((base) + 0x44)
 #define	UART_SSR_TX_FIFO_FULL					BIT(0)					 // TX FIFO is full
 #define	UART_SSR_RX_CTS_DSR_WAKE_UP_STS			BIT(1)					 // A falling edge occurred on RX, CTS or DSR
 
 /* BOF length: number of BOF + XBOFs to transmit (UART3 only) */
-#define	UART_EBLR(base)							MMIO32((base) + 0x48)
+#define	UART_EBLR(base)							MMIO8((base) + 0x48)
 
 /* 12-MHz oscillator select */
-#define	UART_OSC_12M_SEL(base)					MMIO32((base) + 0x4C)
+#define	UART_OSC_12M_SEL(base)					MMIO8((base) + 0x4C)
 #define	UART_OSC_12M_SEL_OSC_12M_SEL			BIT(0)					 // Selects the 6.5 division factor with a 12-MHz clock
 
 /* Module version */
-#define	UART_MVR(base)							MMIO32((base) + 0x50)
+#define	UART_MVR(base)							MMIO8((base) + 0x50)
 #define	UART_MVR_MINOR_REV						GENMASK(3, 0)			 // Minor revision number
 #define	UART_MVR_MINOR_REV_SHIFT				0
 #define	UART_MVR_MAJOR_REV						GENMASK(7, 4)			 // Major revision number
@@ -3076,7 +3076,7 @@
 // MPU watchdog timer (SPRU682A section 2)
 #define	WDT_BASE							0xFFFEC800
 /* Control timer */
-#define	WDT_CNTL_TIMER						MMIO32(WDT_BASE + 0x00)
+#define	WDT_CNTL_TIMER						MMIO16(WDT_BASE + 0x00)
 #define	WDT_CNTL_TIMER_FREE					BIT(1)					 // Timer runs free, regardless of the suspend value
 #define	WDT_CNTL_TIMER_ST					BIT(7)					 // Start/stop timer
 #define	WDT_CNTL_TIMER_ST_STOP				0x0
@@ -3088,13 +3088,13 @@
 #define	WDT_CNTL_TIMER_PTV_SHIFT			9
 
 /* Load timer */
-#define	WDT_LOAD_TIM						MMIO32(WDT_BASE + 0x04)
+#define	WDT_LOAD_TIM						MMIO16(WDT_BASE + 0x04)
 
 /* Read timer */
-#define	WDT_READ_TIM						MMIO32(WDT_BASE + 0x04)
+#define	WDT_READ_TIM						MMIO16(WDT_BASE + 0x04)
 
 /* Timer mode */
-#define	WDT_TIMER_MODE						MMIO32(WDT_BASE + 0x08)
+#define	WDT_TIMER_MODE						MMIO16(WDT_BASE + 0x08)
 #define	WDT_TIMER_MODE_WATCHDOG_DIS			GENMASK(7, 0)			 // Write 0xF5 then 0xA0 to disable the watchdog; any other second write resets the MPU
 #define	WDT_TIMER_MODE_WATCHDOG_DIS_SHIFT	0
 #define	WDT_TIMER_MODE_WATCHDOG				BIT(15)					 // Write 1 to switch back to watchdog mode
@@ -3426,7 +3426,7 @@
 // DPLL control (SPRU678A section 4.1, Table 24)
 #define	DPLL1_BASE						0xFFFECF00
 /* DPLL control */
-#define	DPLL1_CTL_REG					MMIO32(DPLL1_BASE + 0x00)
+#define	DPLL1_CTL_REG					MMIO16(DPLL1_BASE + 0x00)
 #define	DPLL1_CTL_REG_LOCK				BIT(0)						 // DPLL is in lock mode
 #define	DPLL1_CTL_REG_BREAKLN			BIT(1)						 // 0: the DPLL has lost the lock
 #define	DPLL1_CTL_REG_BYPASS_DIV		GENMASK(3, 2)				 // CLKOUT divider in bypass mode
