@@ -5,12 +5,11 @@ C headers for the TI OMAP310 of the Siemens SX1.
 The OMAP310 has no public documentation.
 Its description follows the public TI OMAP5910 documents.
 
-The registers are described in [hwdb](https://github.com/siemens-mobile-hacks/hwdb) (`soc/omap/omap310.cfg`, `ip/ti/`), the `hwdb` submodule here.
-After changing them, regenerate `include/gen`:
+The registers are described in [hwdb](https://github.com/siemens-mobile-hacks/hwdb) (`soc/omap/omap310.cfg`, `ip/ti/`), a sibling of this repository in the emulator tree.
+After changing them, regenerate `include/gen` from the emulator tree:
 
 ```sh
-git submodule update --init
-hwdb/tools/gen_headers.pl omap include/gen
+hwdb/tools/bsp.sh
 ```
 
 Symbols: [cpu-OMAP310.txt](https://siepatch.dev/hwdb/cpu-OMAP310.txt) (Ghidra), [cpu-OMAP310.idc](https://siepatch.dev/hwdb/cpu-OMAP310.idc) (IDA).
@@ -26,7 +25,7 @@ Symbols: [cpu-OMAP310.txt](https://siepatch.dev/hwdb/cpu-OMAP310.txt) (Ghidra), 
 | `host/`, `boot.sh` | Host loader: loads a binary through the BSL and prints its output; serves the USB tests over USB/IP |
 | `unit/` | Peripheral tests; their expectations come from the OMAP5910 documents, since no SX1 is available to check them |
 
-The build needs `arm-none-eabi-gcc` and the submodules (`git submodule update --init`); the host loader needs Python 3 with pyserial.
+The build needs `arm-none-eabi-gcc` and the `third_party/printf` submodule (`git submodule update --init`); the host loader needs Python 3 with pyserial.
 
 ## BSL
 

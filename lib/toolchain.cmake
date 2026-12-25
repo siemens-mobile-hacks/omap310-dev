@@ -1,7 +1,6 @@
 get_filename_component(OMAP_LIB_PATH ${CMAKE_CURRENT_LIST_DIR} ABSOLUTE)
 get_filename_component(OMAP_INCLUDE_PATH ${CMAKE_CURRENT_LIST_DIR}/../include ABSOLUTE)
 get_filename_component(THIRD_PARTY_PATH ${CMAKE_CURRENT_LIST_DIR}/../third_party ABSOLUTE)
-get_filename_component(HWDB_PATH ${CMAKE_CURRENT_LIST_DIR}/../hwdb ABSOLUTE)
 
 set(CMAKE_C_COMPILER_WORKS true)
 set(CMAKE_EXPORT_COMPILE_COMMANDS true)

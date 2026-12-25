@@ -9,30 +9,9 @@ if(TEST_COLOR)
 	target_compile_definitions(test_support PUBLIC TEST_COLOR=1)
 endif()
 
-# The size of the board flash: its CFI dump in hwdb gives the device size as a power of 2 in word 0x27.
-function(_get_flash_size board result)
-	string(REPLACE "-" "_" header "${board}")
-	file(STRINGS "${OMAP_INCLUDE_PATH}/gen/board_${header}.h" ids REGEX "BOARD_FLASH0_PROPS_(VID|PID)")
-	foreach(line IN LISTS ids)
-		string(REGEX MATCH "BOARD_FLASH0_PROPS_(VID|PID)[ \t]+([0-9]+)" _ "${line}")
-		set(name ${CMAKE_MATCH_1})
-		math(EXPR id "${CMAKE_MATCH_2}" OUTPUT_FORMAT HEXADECIMAL)
-		string(REGEX REPLACE "^0x" "000" id "${id}")
-		string(REGEX MATCH "....$" id "${id}")
-		string(TOUPPER "${id}" ${name})
-	endforeach()
-
-	file(STRINGS "${HWDB_PATH}/chip/flash/cfi/${VID}-${PID}.hex" rows REGEX "^[0-9A-F]")
-	string(REPLACE ";" " " words "${rows}")
-	separate_arguments(words UNIX_COMMAND "${words}")
-	math(EXPR device_size_word "0x27")
-	list(GET words ${device_size_word} size_log2)
-	math(EXPR size "1 << 0x${size_log2}")
-	set(${result} ${size} PARENT_SCOPE)
-endfunction()
-
 # The BSL of the board in erased flash: the tests give it to the emulator as the fullflash.
-_get_flash_size("${BOARD}" FLASH_SIZE)
+# The SX1 flash, a 28F256L18, holds 32 MiB.
+set(FLASH_SIZE 0x2000000)
 set(BSL_IMAGE "${CMAKE_CURRENT_LIST_DIR}/../boot/bsl-${BOARD}.bin")
 add_custom_command(
 	OUTPUT "${CMAKE_BINARY_DIR}/fullflash.bin"
