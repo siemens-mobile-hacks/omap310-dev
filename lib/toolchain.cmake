@@ -22,7 +22,7 @@ set(CMAKE_C_COMPILER ${ARM_C_COMPILER} CACHE INTERNAL "CMAKE_C_COMPILER")
 
 # SPRU671 section 2 and Table 5: the TI925T core implements ARMv4T.
 add_compile_options(-march=armv4t -mtune=arm9tdmi -marm -msoft-float -mlittle-endian -ffreestanding -ffunction-sections -fdata-sections)
-include_directories(${OMAP_INCLUDE_PATH} ${OMAP_LIB_PATH})
+include_directories(${OMAP_INCLUDE_PATH} ${OMAP_INCLUDE_PATH}/gen/peripheral ${OMAP_LIB_PATH})
 add_link_options(-Wl,-z,max-page-size=1 -ffreestanding -nostartfiles -Wl,--gc-sections --specs=nano.specs --specs=nosys.specs)
 include("${OMAP_LIB_PATH}/omap.cmake")
 
