@@ -43,6 +43,10 @@ emulator_args = ["--sim", "none"]
 devices = ["siemens-sx1"]
 emulator_args = ["--sim", "none"]
 
+[rtc]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim", "none"]
+
 [usb]
 devices = ["siemens-sx1"]
 emulator_args = ["--sim", "none"]
