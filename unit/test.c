@@ -100,3 +100,11 @@ bool test_is_read_aborted(const volatile uint8_t *reg) {
 	is_abort_expected = false;
 	return is_aborted;
 }
+
+bool test_is_read16_aborted(const volatile uint16_t *reg) {
+	is_aborted = false;
+	is_abort_expected = true;
+	*reg;
+	is_abort_expected = false;
+	return is_aborted;
+}

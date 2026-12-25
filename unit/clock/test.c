@@ -252,6 +252,21 @@ static void test_uart_interface_clock(void) {
 	test_check("access completes with MPUXOR_CK", !is_aborted_with_clock);
 }
 
+/*
+ * SPRU680 section 1.3: the MPU TIPB side of the MMC/SD controller runs on PERCLK, CK_GEN1 divided by PERDIV, which
+ * runs free while the system is awake; SPRU678A Figure 5: EN_PERCK gates MPUPER_CK to McBSP2 and the FAC only.
+ */
+static void test_mmc_interface_clock(void) {
+	test_category("MMC/SD interface clock");
+	uint16_t idlect2 = CLKM_ARM_IDLECT2;
+
+	CLKM_ARM_IDLECT2 = idlect2 & ~CLKM_ARM_IDLECT2_EN_PERCK;
+	bool is_aborted = test_is_read16_aborted((const volatile uint16_t *) &MMC_CON);
+	CLKM_ARM_IDLECT2 = idlect2;
+
+	test_check("access completes without EN_PERCK", !is_aborted);
+}
+
 /* SPRU676 section 2.4: a UART that the TIPB switch does not give to the MPU does not answer on the MPU TIPB. */
 static void test_uart_tipb_switch(void) {
 	test_category("UART TIPB switch");
@@ -314,5 +329,6 @@ int main(void) {
 	test_uart_48m();
 	test_uart_interface_clock();
 	test_uart_tipb_switch();
+	test_mmc_interface_clock();
 	return test_finish();
 }
