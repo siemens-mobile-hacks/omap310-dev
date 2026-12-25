@@ -1,4 +1,4 @@
-# The SX1 SIM card is wired to the E-GOLD+ modem, which the emulator does not model yet.
+# Tests that do not talk to the E-GOLD+ modem run without a SIM card.
 [timer]
 devices = ["siemens-sx1"]
 emulator_args = ["--sim", "none"]
@@ -42,6 +42,10 @@ emulator_args = ["--sim", "none"]
 [mmc]
 devices = ["siemens-sx1"]
 emulator_args = ["--sim", "none"]
+
+[modem]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim-imsi", "001010123456789", "--sim-pin1", "1234", "--sim-puk1", "12345678"]
 
 [mpuio]
 devices = ["siemens-sx1"]

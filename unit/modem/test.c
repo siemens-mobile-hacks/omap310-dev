@@ -1,0 +1,301 @@
+#include <omap.h>
+#include <stopwatch.h>
+#include <string.h>
+#include <uart.h>
+
+#include "test.h"
+
+/*
+ * Service manual L2.5e section 5.5: the E-GOLD+ modem talks to UART2 through a 3GPP TS 27.010 multiplexer. The SIM
+ * of tests.toml has the IMSI 001010123456789, PIN 1234 and PUK 12345678.
+ */
+#define UART					UART2
+#define BAUD_RATE				115200
+#define AT_DLCI					1
+#define REPLY_TIMEOUT_MS		3000
+#define SIM_READY_TIMEOUT_MS	3000
+#define REPLY_MAX				1024
+/* SPRS197D Table 2-3: the V6 and W5 pads drive UART2.TX and UART2.RTS in mode 1; after reset they drive low. */
+#define V6_UART2_TX				1
+#define W5_UART2_RTS			1
+
+/* 3GPP TS 27.010 sections 5.2.1 to 5.2.6: basic option frames. */
+#define CMUX_FLAG				0xF9
+#define CMUX_EA					0x01
+#define CMUX_CR					0x02
+#define CMUX_PF					0x10
+#define CMUX_INFO_MAX			127
+
+enum cmux_frame_type {
+	CMUX_SABM = 0x2F,
+	CMUX_UA = 0x63,
+	CMUX_UIH = 0xEF,
+};
+
+/* 3GPP TS 27.005 section 3.5.1: CTRL-Z ends the PDU after the prompt. */
+#define CTRL_Z					0x1A
+
+/*
+ * 3GPP TS 23.040 section 9.2.2.2: an SMS-SUBMIT to +49123456789 with a relative validity period and the GSM 7-bit text
+ * "Hello"; the leading 00 says the SMSC address is not given (3GPP TS 27.005 section 4.4).
+ */
+#define SUBMIT_PDU				"0011000B919421436587F90000AA05C8329BFD06"
+#define SUBMIT_TPDU_LENGTH		19
+
+static char reply[REPLY_MAX];
+static uint32_t reply_size;
+
+/* 3GPP TS 27.010 section 5.2.1.6: the FCS is the ones complement of the reversed CRC-8 with polynomial x^8+x^2+x+1. */
+static uint8_t cmux_fcs(const uint8_t *data, uint32_t size) {
+	uint8_t crc = 0xFF;
+
+	for (uint32_t i = 0; i < size; i++) {
+		crc ^= data[i];
+		for (int bit = 0; bit < 8; bit++)
+			crc = (crc & 1) ? (crc >> 1) ^ 0xE0 : crc >> 1;
+	}
+	return 0xFF - crc;
+}
+
+static void cmux_send(uint8_t dlci, uint8_t control, const void *info, uint32_t size) {
+	uint8_t header[3] = { (dlci << 2) | CMUX_CR | CMUX_EA, control, (size << 1) | CMUX_EA };
+
+	uart_putc(UART, CMUX_FLAG);
+	uart_write(UART, header, sizeof(header));
+	uart_write(UART, info, size);
+	uart_putc(UART, cmux_fcs(header, sizeof(header)));
+	uart_putc(UART, CMUX_FLAG);
+}
+
+static bool receive_byte(stopwatch_t start, uint8_t *byte) {
+	while (!uart_has_rx_data(UART)) {
+		if (stopwatch_elapsed_ms(start) >= REPLY_TIMEOUT_MS)
+			return false;
+	}
+	*byte = UART_RHR(UART);
+	return true;
+}
+
+/* Receives one frame; returns false on a timeout. */
+static bool cmux_receive(uint8_t *dlci, uint8_t *control, uint8_t *info, uint32_t *size) {
+	stopwatch_t start = stopwatch_get();
+	uint8_t header[3];
+	uint8_t byte = 0;
+	uint8_t fcs;
+
+	while (byte != CMUX_FLAG) {
+		if (!receive_byte(start, &byte))
+			return false;
+	}
+	do {
+		if (!receive_byte(start, &header[0]))
+			return false;
+	} while (header[0] == CMUX_FLAG);
+	for (uint32_t i = 1; i < sizeof(header); i++) {
+		if (!receive_byte(start, &header[i]))
+			return false;
+	}
+	*dlci = header[0] >> 2;
+	*control = header[1] & ~CMUX_PF;
+	*size = header[2] >> 1;
+	for (uint32_t i = 0; i < *size; i++) {
+		if (!receive_byte(start, &info[i]))
+			return false;
+	}
+	return receive_byte(start, &fcs) && fcs == cmux_fcs(header, sizeof(header));
+}
+
+static bool cmux_open(uint8_t dlci) {
+	uint8_t info[CMUX_INFO_MAX];
+	uint8_t frame_dlci, control;
+	uint32_t size;
+
+	cmux_send(dlci, CMUX_SABM | CMUX_PF, NULL, 0);
+	while (cmux_receive(&frame_dlci, &control, info, &size)) {
+		if (frame_dlci == dlci && control == CMUX_UA)
+			return true;
+	}
+	return false;
+}
+
+static bool is_final_result(void) {
+	static const char *const finals[] = { "\r\nOK\r\n", "\r\nERROR\r\n" };
+
+	for (uint32_t i = 0; i < sizeof(finals) / sizeof(finals[0]); i++) {
+		uint32_t length = strlen(finals[i]);
+		if (reply_size >= length && !memcmp(&reply[reply_size - length], finals[i], length))
+			return true;
+	}
+	char *error = strstr(reply, "ERROR: ");
+	return error && strstr(error, "\r\n");
+}
+
+/* Collects the AT channel until the final result code, or the prompt when prompt is set. */
+static bool receive_reply(bool is_prompt) {
+	uint8_t info[CMUX_INFO_MAX];
+	uint8_t dlci, control;
+	uint32_t size;
+
+	while (cmux_receive(&dlci, &control, info, &size)) {
+		if (dlci != AT_DLCI || control != CMUX_UIH)
+			continue;
+		if (reply_size + size >= REPLY_MAX)
+			return false;
+		memcpy(&reply[reply_size], info, size);
+		reply_size += size;
+		reply[reply_size] = '\0';
+		if (is_prompt ? strstr(reply, "> ") != NULL : is_final_result())
+			return true;
+	}
+	return false;
+}
+
+/* Writes prefix and the decimal number to command. */
+static void format_command(char *command, const char *prefix, uint32_t number) {
+	char digits[10];
+	uint32_t count = 0;
+
+	do {
+		digits[count++] = '0' + number % 10;
+		number /= 10;
+	} while (number);
+	strcpy(command, prefix);
+	command += strlen(prefix);
+	while (count)
+		*command++ = digits[--count];
+	*command = '\0';
+}
+
+static void at_send(const char *text) {
+	reply_size = 0;
+	reply[0] = '\0';
+	cmux_send(AT_DLCI, CMUX_UIH, text, strlen(text));
+}
+
+static const char *at(const char *command) {
+	at_send(command);
+	cmux_send(AT_DLCI, CMUX_UIH, "\r", 1);
+	if (!receive_reply(false))
+		return "";
+	return reply;
+}
+
+static bool reply_has(const char *command, const char *expected) {
+	return strstr(at(command), expected) != NULL;
+}
+
+static bool wait_for_sim(void) {
+	stopwatch_t start = stopwatch_get();
+
+	while (stopwatch_elapsed_ms(start) < SIM_READY_TIMEOUT_MS) {
+		if (!reply_has("AT+CPIN?", "SIM busy") && !reply_has("AT+CPIN?", "+CME ERROR: 14"))
+			return true;
+	}
+	return false;
+}
+
+static void uart_select_pads(void) {
+	uint32_t mux = CONFIG_FUNC_MUX_CTRL_C & ~(CONFIG_FUNC_MUX_CTRL_C_CONF_TX2_R | CONFIG_FUNC_MUX_CTRL_C_CONF_RTS2_R);
+
+	CONFIG_FUNC_MUX_CTRL_C = mux | (V6_UART2_TX << CONFIG_FUNC_MUX_CTRL_C_CONF_TX2_R_SHIFT) |
+		(W5_UART2_RTS << CONFIG_FUNC_MUX_CTRL_C_CONF_RTS2_R_SHIFT);
+}
+
+/* 3GPP TS 27.010 sections 5.4.1 and 5.4.3: the TE opens the control channel and then DLCI 1. */
+static void test_multiplexer(void) {
+	test_category("Multiplexer");
+	uart_select_pads();
+	uart_init(UART, BAUD_RATE);
+	test_check("DLCI 0 opens", cmux_open(0));
+	test_check("DLCI 1 opens", cmux_open(AT_DLCI));
+	test_check("ATE0", reply_has("ATE0", "\r\nOK\r\n"));
+	test_check("verbose errors", reply_has("AT+CMEE=2", "\r\nOK\r\n"));
+	test_check("SIM answers", wait_for_sim());
+}
+
+/* 3GPP TS 27.007 section 8.3 and GSM 11.11 section 9.2.9: three wrong presentations of CHV1 block it. */
+static void test_pin(void) {
+	test_category("PIN");
+	test_check("SIM PIN pending", reply_has("AT+CPIN?", "+CPIN: SIM PIN\r\n"));
+	test_check("IMSI needs the PIN", reply_has("AT+CIMI", "+CME ERROR: SIM PIN required\r\n"));
+	test_check("wrong PIN", reply_has("AT+CPIN=\"0000\"", "+CME ERROR: incorrect password\r\n"));
+	test_check("two attempts left", reply_has("AT+CPINR=\"SIM PIN\"", "+CPINR: SIM PIN,2,3\r\n"));
+	test_check("right PIN", reply_has("AT+CPIN=\"1234\"", "\r\nOK\r\n"));
+	test_check("ready", reply_has("AT+CPIN?", "+CPIN: READY\r\n"));
+	test_check("attempts restored", reply_has("AT+CPINR=\"SIM PIN\"", "+CPINR: SIM PIN,3,3\r\n"));
+	test_check("no PIN pending", reply_has("AT+CPIN=\"1234\"", "+CME ERROR: operation not allowed\r\n"));
+	test_check("PIN lock on", reply_has("AT+CLCK=\"SC\",2", "+CLCK: 1\r\n"));
+}
+
+/*
+ * GSM 11.11 section 10.3.2: EF IMSI (6F07) holds the length, the parity nibble 9 with the first digit and the other
+ * digits as BCD pairs; GSM 11.11 section 9.2.1: the response to SELECT has the size in bytes 3-4 and the ID in 5-6.
+ */
+static void test_files(void) {
+	test_category("SIM files");
+	test_check("IMSI", reply_has("AT+CIMI", "\r\n001010123456789\r\n"));
+	test_check("READ BINARY of EF IMSI", reply_has("AT+CRSM=176,28423,0,0,9", "+CRSM: 144,0,\"080910101032547698\"\r\n"));
+	test_check("GET RESPONSE of EF IMSI", reply_has("AT+CRSM=192,28423", "+CRSM: 144,0,\"00000009"));
+	test_check("ID in the response", strstr(reply, "6F07") != NULL);
+	test_check("missing file", reply_has("AT+CRSM=176,20224,0,0,1", "+CRSM: 148,4\r\n"));
+	test_check("generic access", reply_has("AT+CSIM=14,\"A0A40000027F20\"", "+CSIM: 4,\"9F"));
+}
+
+/* 3GPP TS 27.007 sections 8.11 to 8.14: an entry of EF ADN written, read in two character sets and deleted. */
+static void test_phonebook(void) {
+	test_category("Phonebook");
+	test_check("SM selected", reply_has("AT+CPBS=\"SM\"", "\r\nOK\r\n"));
+	test_check("write", reply_has("AT+CPBW=1,\"+4912345\",145,\"Anna\"", "\r\nOK\r\n"));
+	test_check("read", reply_has("AT+CPBR=1", "+CPBR: 1,\"+4912345\",145,\"Anna\"\r\n"));
+	test_check("find", reply_has("AT+CPBF=\"an\"", "+CPBF: 1,\"+4912345\",145,\"Anna\"\r\n"));
+	test_check("UCS2", reply_has("AT+CSCS=\"UCS2\"", "\r\nOK\r\n"));
+	test_check("read as UCS2", reply_has("AT+CPBR=1", "+CPBR: 1,\"+4912345\",145,\"0041006E006E0061\"\r\n"));
+	test_check("GSM", reply_has("AT+CSCS=\"GSM\"", "\r\nOK\r\n"));
+	test_check("one used", reply_has("AT+CPBS?", "+CPBS: \"SM\",1,"));
+	test_check("delete", reply_has("AT+CPBW=1", "\r\nOK\r\n"));
+	test_check("deleted", reply_has("AT+CPBR=1", "\r\nOK\r\n") && !strstr(reply, "+CPBR:"));
+}
+
+/* 3GPP TS 27.005 sections 4.2 and 4.4: a PDU written after the prompt comes back unchanged. */
+static void test_sms(void) {
+	test_category("SMS");
+	char command[32];
+
+	test_check("PDU mode", reply_has("AT+CMGF=0", "\r\nOK\r\n"));
+	format_command(command, "AT+CMGW=", SUBMIT_TPDU_LENGTH);
+	at_send(command);
+	cmux_send(AT_DLCI, CMUX_UIH, "\r", 1);
+	test_check("prompt", receive_reply(true));
+	at_send(SUBMIT_PDU);
+	cmux_send(AT_DLCI, CMUX_UIH, (const char[]) { CTRL_Z }, 1);
+	test_check("written", receive_reply(false) && strstr(reply, "+CMGW: ") != NULL);
+
+	uint32_t index = 0;
+	char *written = strstr(reply, "+CMGW: ");
+	for (char *digit = written ? written + 7 : ""; *digit >= '0' && *digit <= '9'; digit++)
+		index = index * 10 + (*digit - '0');
+	format_command(command, "AT+CMGR=", index);
+	test_check("read back", reply_has(command, "+CMGR: 2,,19\r\n" SUBMIT_PDU "\r\n"));
+	format_command(command, "AT+CMGD=", index);
+	test_check("delete", reply_has(command, "\r\nOK\r\n"));
+	test_check("sending needs the network", reply_has("AT+CMSS=1", "+CMS ERROR: 331\r\n"));
+}
+
+/* Siemens R75 AT^SPIC, AT^SCKS and AT^SCID. */
+static void test_siemens(void) {
+	test_category("Siemens commands");
+	test_check("PIN attempts", reply_has("AT^SPIC=\"SC\"", "^SPIC: 3,10\r\n"));
+	test_check("card present", reply_has("AT^SCKS?", "^SCKS: 0,1\r\n"));
+	test_check("card ID", reply_has("AT^SCID", "^SCID: "));
+}
+
+int main(void) {
+	test_start("GSM modem test");
+	test_multiplexer();
+	test_pin();
+	test_files();
+	test_phonebook();
+	test_sms();
+	test_siemens();
+	return test_finish();
+}
