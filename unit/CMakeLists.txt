@@ -11,6 +11,7 @@ include(test.cmake)
 
 add_peripheral_test(clock clock/test.c)
 add_peripheral_test(dma dma/test.c)
+add_peripheral_test(emifs emifs/test.c)
 add_peripheral_test(gpio gpio/test.c)
 add_peripheral_test(i2c i2c/test.c)
 add_peripheral_test(jtag jtag/test.c)
