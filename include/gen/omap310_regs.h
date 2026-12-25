@@ -1031,12 +1031,12 @@
 // USB function controller (W2FC) (SPRU677 section 12)
 #define	USB_FUNC_BASE							0xFFFB4000
 /* Revision */
-#define	USB_FUNC_REV							MMIO32(USB_FUNC_BASE + 0x00)
+#define	USB_FUNC_REV							MMIO16(USB_FUNC_BASE + 0x00)
 #define	USB_FUNC_REV_Rev_nb						GENMASK(7, 0)								 // Revision number
 #define	USB_FUNC_REV_Rev_nb_SHIFT				0
 
 /* Endpoint selection */
-#define	USB_FUNC_EP_NUM							MMIO32(USB_FUNC_BASE + 0x04)
+#define	USB_FUNC_EP_NUM							MMIO16(USB_FUNC_BASE + 0x04)
 #define	USB_FUNC_EP_NUM_EP_Num					GENMASK(3, 0)								 // Endpoint number
 #define	USB_FUNC_EP_NUM_EP_Num_SHIFT			0
 #define	USB_FUNC_EP_NUM_EP_Dir					BIT(4)										 // Endpoint direction
@@ -1046,10 +1046,10 @@
 #define	USB_FUNC_EP_NUM_Setup_Sel				BIT(6)										 // Setup FIFO select: read the EP0 setup FIFO through DATA
 
 /* Transmit/receive FIFO data of the selected endpoint */
-#define	USB_FUNC_DATA							MMIO32(USB_FUNC_BASE + 0x08)
+#define	USB_FUNC_DATA							MMIO16(USB_FUNC_BASE + 0x08)
 
 /* Control of the selected endpoint; set only, reads 0 */
-#define	USB_FUNC_CTRL							MMIO32(USB_FUNC_BASE + 0x0C)
+#define	USB_FUNC_CTRL							MMIO16(USB_FUNC_BASE + 0x0C)
 #define	USB_FUNC_CTRL_Reset_EP					BIT(0)										 // Endpoint reset (non-control)
 #define	USB_FUNC_CTRL_Clr_EP					BIT(1)										 // Clear endpoint
 #define	USB_FUNC_CTRL_Set_FIFO_En				BIT(2)										 // Set FIFO enable (non-isochronous)
@@ -1057,7 +1057,7 @@
 #define	USB_FUNC_CTRL_Clr_Halt					BIT(7)										 // Clear halt endpoint (non-isochronous)
 
 /* Status flag of the selected endpoint */
-#define	USB_FUNC_STAT_FLG						MMIO32(USB_FUNC_BASE + 0x10)
+#define	USB_FUNC_STAT_FLG						MMIO16(USB_FUNC_BASE + 0x10)
 #define	USB_FUNC_STAT_FLG_Non_ISO_FIFO_Full		BIT(0)										 // Non-isochronous FIFO full
 #define	USB_FUNC_STAT_FLG_Non_ISO_FIFO_Empty	BIT(1)										 // Non-isochronous FIFO empty
 #define	USB_FUNC_STAT_FLG_FIFO_En				BIT(2)										 // FIFO enable status (non-isochronous)
@@ -1072,12 +1072,12 @@
 #define	USB_FUNC_STAT_FLG_Miss_In				BIT(14)										 // Isochronous missed IN token for the previous frame (isochronous IN)
 
 /* Receive FIFO status of the selected endpoint */
-#define	USB_FUNC_RXFSTAT						MMIO32(USB_FUNC_BASE + 0x14)
+#define	USB_FUNC_RXFSTAT						MMIO16(USB_FUNC_BASE + 0x14)
 #define	USB_FUNC_RXFSTAT_RXF_Count				GENMASK(9, 0)								 // Receive FIFO byte count
 #define	USB_FUNC_RXFSTAT_RXF_Count_SHIFT		0
 
 /* System configuration 1 */
-#define	USB_FUNC_SYSCON1						MMIO32(USB_FUNC_BASE + 0x18)
+#define	USB_FUNC_SYSCON1						MMIO16(USB_FUNC_BASE + 0x18)
 #define	USB_FUNC_SYSCON1_Pullup_En				BIT(0)										 // External pullup enable; 0 also forces the 48-MHz USB clock off
 #define	USB_FUNC_SYSCON1_SOFF_Dis				BIT(1)										 // Shutoff disable
 #define	USB_FUNC_SYSCON1_Self_Pwr				BIT(2)										 // Self-powered
@@ -1087,14 +1087,14 @@
 #define	USB_FUNC_SYSCON1_Cfg_Lock				BIT(8)										 // Device configuration locked
 
 /* System configuration 2; set only, reads 0 */
-#define	USB_FUNC_SYSCON2						MMIO32(USB_FUNC_BASE + 0x1C)
+#define	USB_FUNC_SYSCON2						MMIO16(USB_FUNC_BASE + 0x1C)
 #define	USB_FUNC_SYSCON2_Clr_Cfg				BIT(2)										 // Clear configured
 #define	USB_FUNC_SYSCON2_Dev_Cfg				BIT(3)										 // Device configured
 #define	USB_FUNC_SYSCON2_Stall_Cmd				BIT(5)										 // Stall command
 #define	USB_FUNC_SYSCON2_Rmt_Wkp				BIT(6)										 // Remote wakeup
 
 /* Device status */
-#define	USB_FUNC_DEVSTAT						MMIO32(USB_FUNC_BASE + 0x20)
+#define	USB_FUNC_DEVSTAT						MMIO16(USB_FUNC_BASE + 0x20)
 #define	USB_FUNC_DEVSTAT_ATT					BIT(0)										 // Attached state
 #define	USB_FUNC_DEVSTAT_DEF					BIT(1)										 // Default state
 #define	USB_FUNC_DEVSTAT_ADD					BIT(2)										 // Addressed state
@@ -1104,14 +1104,14 @@
 #define	USB_FUNC_DEVSTAT_R_WK_OK				BIT(6)										 // Remote wakeup granted
 
 /* Start of frame */
-#define	USB_FUNC_SOF							MMIO32(USB_FUNC_BASE + 0x24)
+#define	USB_FUNC_SOF							MMIO16(USB_FUNC_BASE + 0x24)
 #define	USB_FUNC_SOF_TS							GENMASK(10, 0)								 // Time stamp number
 #define	USB_FUNC_SOF_TS_SHIFT					0
 #define	USB_FUNC_SOF_TS_OK						BIT(11)										 // Time stamp OK
 #define	USB_FUNC_SOF_FT_Lock					BIT(12)										 // Frame timer locked
 
 /* Interrupt enable */
-#define	USB_FUNC_IRQ_EN							MMIO32(USB_FUNC_BASE + 0x28)
+#define	USB_FUNC_IRQ_EN							MMIO16(USB_FUNC_BASE + 0x28)
 #define	USB_FUNC_IRQ_EN_EP0_IE					BIT(0)										 // EP0 transactions interrupt enable
 #define	USB_FUNC_IRQ_EN_DS_Chg_IE				BIT(3)										 // Device state changed interrupt enable
 #define	USB_FUNC_IRQ_EN_EPn_TX_IE				BIT(4)										 // Transmit endpoint n interrupt enable (non-isochronous)
@@ -1119,10 +1119,10 @@
 #define	USB_FUNC_IRQ_EN_SOF_IE					BIT(7)										 // Start-of-frame interrupt enable
 
 /* DMA interrupt enable */
-#define	USB_FUNC_DMA_IRQ_EN						MMIO32(USB_FUNC_BASE + 0x2C)
+#define	USB_FUNC_DMA_IRQ_EN						MMIO16(USB_FUNC_BASE + 0x2C)
 
 /* Interrupt source; write 1 to clear */
-#define	USB_FUNC_IRQ_SRC						MMIO32(USB_FUNC_BASE + 0x30)
+#define	USB_FUNC_IRQ_SRC						MMIO16(USB_FUNC_BASE + 0x30)
 #define	USB_FUNC_IRQ_SRC_EP0_TX					BIT(0)										 // EP0 IN transactions interrupt flag
 #define	USB_FUNC_IRQ_SRC_EP0_RX					BIT(1)										 // EP0 OUT transactions interrupt flag
 #define	USB_FUNC_IRQ_SRC_Setup					BIT(2)										 // Setup transaction interrupt flag; cleared by Setup_Sel
@@ -1135,7 +1135,7 @@
 #define	USB_FUNC_IRQ_SRC_TXn_Done				BIT(10)										 // Transmit DMA channel n done interrupt flag (non-isochronous)
 
 /* Non-isochronous endpoint interrupt status */
-#define	USB_FUNC_EPN_STAT						MMIO32(USB_FUNC_BASE + 0x34)
+#define	USB_FUNC_EPN_STAT						MMIO16(USB_FUNC_BASE + 0x34)
 #define	USB_FUNC_EPN_STAT_EPn_TX_IT_src			GENMASK(3, 0)								 // Transmit endpoint interrupt source: endpoint number
 #define	USB_FUNC_EPN_STAT_EPn_TX_IT_src_SHIFT	0
 #define	USB_FUNC_EPN_STAT_EPn_TX_IT_src_NONE	0x0
@@ -1144,7 +1144,7 @@
 #define	USB_FUNC_EPN_STAT_EPn_RX_IT_src_NONE	0x0
 
 /* Non-isochronous DMA endpoint interrupt status */
-#define	USB_FUNC_DMAN_STAT						MMIO32(USB_FUNC_BASE + 0x38)
+#define	USB_FUNC_DMAN_STAT						MMIO16(USB_FUNC_BASE + 0x38)
 #define	USB_FUNC_DMAN_STAT_DMAn_TX_IT_src		GENMASK(3, 0)								 // DMA transmit interrupt source: endpoint number
 #define	USB_FUNC_DMAN_STAT_DMAn_TX_IT_src_SHIFT	0
 #define	USB_FUNC_DMAN_STAT_DMAn_TX_IT_src_NONE	0x0
@@ -1154,7 +1154,7 @@
 #define	USB_FUNC_DMAN_STAT_DMAn_RX_SB			BIT(12)										 // DMA receive single byte: an EOT DMA interrupt is pending and an odd number of bytes was received
 
 /* Receive channels DMA configuration */
-#define	USB_FUNC_RXDMA_CFG						MMIO32(USB_FUNC_BASE + 0x40)
+#define	USB_FUNC_RXDMA_CFG						MMIO16(USB_FUNC_BASE + 0x40)
 #define	USB_FUNC_RXDMA_CFG_RXDMA0_EP			GENMASK(3, 0)								 // Receive endpoint number for DMA channel 0
 #define	USB_FUNC_RXDMA_CFG_RXDMA0_EP_SHIFT		0
 #define	USB_FUNC_RXDMA_CFG_RXDMA0_EP_DISABLED	0x0
@@ -1166,7 +1166,7 @@
 #define	USB_FUNC_RXDMA_CFG_RXDMA2_EP_DISABLED	0x0
 
 /* Transmit channels DMA configuration */
-#define	USB_FUNC_TXDMA_CFG						MMIO32(USB_FUNC_BASE + 0x44)
+#define	USB_FUNC_TXDMA_CFG						MMIO16(USB_FUNC_BASE + 0x44)
 #define	USB_FUNC_TXDMA_CFG_TXDMA0_EP			GENMASK(3, 0)								 // Transmit endpoint number for DMA channel 0
 #define	USB_FUNC_TXDMA_CFG_TXDMA0_EP_SHIFT		0
 #define	USB_FUNC_TXDMA_CFG_TXDMA0_EP_DISABLED	0x0
@@ -1178,10 +1178,10 @@
 #define	USB_FUNC_TXDMA_CFG_TXDMA2_EP_DISABLED	0x0
 
 /* DMA FIFO data */
-#define	USB_FUNC_DATA_DMA						MMIO32(USB_FUNC_BASE + 0x48)
+#define	USB_FUNC_DATA_DMA						MMIO16(USB_FUNC_BASE + 0x48)
 
 /* Transmit DMA control (TXDMA0..TXDMA2) */
-#define	USB_FUNC_TXDMA(n)						MMIO32(USB_FUNC_BASE + 0x50 + ((n) * 0x4))
+#define	USB_FUNC_TXDMA(n)						MMIO16(USB_FUNC_BASE + 0x50 + ((n) * 0x4))
 #define	USB_FUNC_TXDMA_TXn_TSC					GENMASK(9, 0)								 // Transmit DMA channel n transfer size counter
 #define	USB_FUNC_TXDMA_TXn_TSC_SHIFT			0
 #define	USB_FUNC_TXDMA_TXn_Start				BIT(14)										 // Transmit DMA channel n start
@@ -1190,13 +1190,13 @@
 #define	USB_FUNC_TXDMA_TXn_EOT_BYTES			0x8000
 
 /* Receive DMA control (RXDMA0..RXDMA2) */
-#define	USB_FUNC_RXDMA(n)						MMIO32(USB_FUNC_BASE + 0x60 + ((n) * 0x4))
+#define	USB_FUNC_RXDMA(n)						MMIO16(USB_FUNC_BASE + 0x60 + ((n) * 0x4))
 #define	USB_FUNC_RXDMA_RXn_TC					GENMASK(7, 0)								 // Receive DMA channel n transactions count, minus 1
 #define	USB_FUNC_RXDMA_RXn_TC_SHIFT				0
 #define	USB_FUNC_RXDMA_RXn_Stop					BIT(15)										 // Receive DMA channel n transfer stop after RXn_TC + 1 transactions
 
 /* Endpoint 0 configuration */
-#define	USB_FUNC_EP0							MMIO32(USB_FUNC_BASE + 0x80)
+#define	USB_FUNC_EP0							MMIO16(USB_FUNC_BASE + 0x80)
 #define	USB_FUNC_EP0_EP0_ptr					GENMASK(10, 0)								 // Endpoint 0 pointer, in 8-byte units
 #define	USB_FUNC_EP0_EP0_ptr_SHIFT				0
 #define	USB_FUNC_EP0_EP0_Size					GENMASK(13, 12)								 // Endpoint 0 FIFO size
@@ -1207,7 +1207,7 @@
 #define	USB_FUNC_EP0_EP0_Size_BYTES_64			0x3000
 
 /* Receive endpoint n configuration (EP1_RX..EP15_RX) */
-#define	USB_FUNC_EP_RX(n)						MMIO32(USB_FUNC_BASE + 0x84 + ((n) * 0x4))
+#define	USB_FUNC_EP_RX(n)						MMIO16(USB_FUNC_BASE + 0x84 + ((n) * 0x4))
 #define	USB_FUNC_EP_RX_EPn_RX_ptr				GENMASK(10, 0)								 // Receive endpoint n pointer, in 8-byte units; 0 is the setup FIFO
 #define	USB_FUNC_EP_RX_EPn_RX_ptr_SHIFT			0
 #define	USB_FUNC_EP_RX_EPn_RX_Iso				BIT(11)										 // Receive isochronous endpoint n
@@ -1221,7 +1221,7 @@
 #define	USB_FUNC_EP_RX_EPn_RX_Valid				BIT(15)										 // Receive endpoint n valid
 
 /* Transmit endpoint n configuration (EP1_TX..EP15_TX) */
-#define	USB_FUNC_EP_TX(n)						MMIO32(USB_FUNC_BASE + 0xC4 + ((n) * 0x4))
+#define	USB_FUNC_EP_TX(n)						MMIO16(USB_FUNC_BASE + 0xC4 + ((n) * 0x4))
 #define	USB_FUNC_EP_TX_EPn_TX_ptr				GENMASK(10, 0)								 // Transmit endpoint n pointer, in 8-byte units
 #define	USB_FUNC_EP_TX_EPn_TX_ptr_SHIFT			0
 #define	USB_FUNC_EP_TX_EPn_TX_Iso				BIT(11)										 // Transmit isochronous endpoint n

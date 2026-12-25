@@ -2,12 +2,15 @@
 """Load a binary through the BSL in flash and print its output up to the end byte."""
 
 import argparse
+import os
 import struct
 import sys
 import time
 import zlib
 
 import serial
+
+import usbtest
 
 BAUD_RATE = 115200
 HEADER_OFFSET = 4
@@ -28,6 +31,7 @@ CONNECT_TIMEOUT_S = 10
 HELLO_INTERVAL_S = 0.5
 STATUS_TIMEOUT_S = 2
 OUTPUT_END = 0
+HOST_COMMAND = b"# HOST-CMD: "
 
 
 def main():
@@ -93,13 +97,21 @@ def send_request(port, command, address, memory, payload, argument=0):
 
 
 def forward_output(port):
+    """Print the test output; a USB test moves it to USB after its USB_TEST host command."""
     port.timeout = None
+    pending = b""
     while True:
         data = port.read(max(1, port.in_waiting))
         end = data.find(OUTPUT_END)
-        sys.stdout.buffer.write(data if end < 0 else data[:end])
+        data = data if end < 0 else data[:end]
+        sys.stdout.buffer.write(data)
         sys.stdout.buffer.flush()
         if end >= 0:
+            return
+        pending += data
+        *lines, pending = pending.split(b"\n")
+        if HOST_COMMAND + b"USB_TEST" in lines:
+            usbtest.run(os.environ["PMB887X_USB_IP"])
             return
 
 

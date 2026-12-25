@@ -23,7 +23,7 @@ Symbols: [cpu-OMAP310.txt](https://siepatch.dev/hwdb/cpu-OMAP310.txt) (Ghidra), 
 | `lib/` | BSP library and CMake toolchain: start code, clocks, EMIF, UART console, stopwatch |
 | `loaders/bsl/` | BSL: a small firmware at the reset vector that loads code over UART1 with the preloader89 protocol |
 | `boot/` | Built BSL images, `bsl-<board>.bin` |
-| `host/`, `boot.sh` | Host loader: loads a binary through the BSL and prints its output |
+| `host/`, `boot.sh` | Host loader: loads a binary through the BSL and prints its output; serves the USB tests over USB/IP |
 | `unit/` | Peripheral tests; their expectations come from the OMAP5910 documents, since no SX1 is available to check them |
 
 The build needs `arm-none-eabi-gcc` and the submodules (`git submodule update --init`); the host loader needs Python 3 with pyserial.
@@ -51,3 +51,6 @@ From pmb887x-emu:
 ```sh
 tools/unit.py -d siemens-sx1 -f omap-bsp/unit/build/siemens-sx1/fullflash.bin --unit-root omap-bsp/unit -u timer -- --headless
 ```
+
+The USB tests other than `usb` print `# HOST-CMD: USB_TEST`: `host/usbtest.py` then imports the device from the emulator's USB/IP server (`PMB887X_USB_IP`, which `tools/unit.py` sets for tests with `--usb-ip`), reads the test output from USB and runs the transfers the test asks for.
+The protocol is described at the top of `host/usbtest.py`.

@@ -38,3 +38,24 @@ emulator_args = ["--sim", "none"]
 [mpuio]
 devices = ["siemens-sx1"]
 emulator_args = ["--sim", "none"]
+
+[usb]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim", "none"]
+
+# The emulator's USB host enumerates the device; host/usbtest.py runs the transfers of the other USB tests.
+[usb-enumeration]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim", "none", "--usb-ip", "--no-usb-auto-attach"]
+
+[usb-ep0]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim", "none", "--usb-ip", "--no-usb-auto-attach"]
+
+[usb-bulk]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim", "none", "--usb-ip", "--no-usb-auto-attach"]
+
+[usb-stall]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim", "none", "--usb-ip", "--no-usb-auto-attach"]

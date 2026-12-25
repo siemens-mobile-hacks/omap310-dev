@@ -1,2 +1,2 @@
 #!/bin/sh
-exec python3 "$(dirname "$0")/host/boot.py" "$@"
+exec python3 -B "$(dirname "$0")/host/boot.py" "$@"
