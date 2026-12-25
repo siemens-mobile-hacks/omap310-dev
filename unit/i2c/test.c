@@ -296,6 +296,33 @@ static void test_transmit_underflow(void) {
 	i2c_disable();
 }
 
+/*
+ * SPRU681B section 2.7.8 (STP) and Table 15: a stop requested while the transmitter waits for data comes once DCOUNT
+ * passes 0. Section 2.7.3: the transmitter keeps asking for the data (XRDY) meanwhile.
+ */
+static void test_stop_during_underflow(void) {
+	test_category("Stop requested during an underflow");
+	uint32_t elapsed_us = 0;
+	uint16_t data = 0;
+
+	i2c_enable();
+	I2C_IE = I2C_IE_ARDY_IE;
+	stopwatch_t start = stopwatch_get();
+	sofia_start(2, I2C_CON_TRX);
+	test_check("XUDF", i2c_wait_stat(I2C_STAT_XUDF, I2C_STAT_XUDF, start, &elapsed_us));
+	I2C_CON |= I2C_CON_STP;
+	test_check("bus still held", I2C_STAT & I2C_STAT_BB);
+	test_check("XRDY", I2C_STAT & I2C_STAT_XRDY);
+
+	start = stopwatch_get();
+	I2C_DATA = D0951BA_KEYLIGHT | (SOFIA_LEVEL << 8);
+	test_check("transfer ends", sofia_wait_ardy(start, &elapsed_us));
+	test_eq_u32("bus free after the stop", 0, I2C_STAT & I2C_STAT_BB);
+	test_check("read back", sofia_read(D0951BA_KEYLIGHT, &data));
+	test_eq_u32("KEYLIGHT written", SOFIA_LEVEL, data);
+	i2c_disable();
+}
+
 /* SPRU674 section 3.1.3: a request of the receive channel moves one word from I2C_DATA. */
 static void i2c_start_rx_dma(void) {
 	uint32_t from = (uint32_t) &I2C_DATA;
@@ -344,6 +371,7 @@ int main(void) {
 	test_register_read();
 	test_register_write();
 	test_transmit_underflow();
+	test_stop_during_underflow();
 	test_rx_dma_request();
 #else
 	test_skip("Sofia transfers", "no Sofia on the board I2C bus");
