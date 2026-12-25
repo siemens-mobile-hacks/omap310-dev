@@ -6,7 +6,8 @@ output, EP4 OUT the host answer. The test asks for a transfer with a line
     # HOST-CMD: USB_TRANSFER OPERATION ENDPOINT SIZE
 
 and waits for the answer on EP4: K when the transfer went as expected, N otherwise. Transfer data follows
-usb_test_fill() of the test; for ENDPOINT_STATUS, SIZE is the expected GET_STATUS value of the endpoint.
+usb_test_fill() of the test; for ENDPOINT_STATUS, SIZE is the expected GET_STATUS value of the endpoint. IN_ZLP
+asks for more than SIZE bytes, so only a short or zero-length packet after SIZE bytes ends it.
 """
 
 import sys
@@ -17,6 +18,7 @@ ATTACH_TIMEOUT_S = 10
 OUTPUT_ENDPOINT = 3
 ANSWER_ENDPOINT = 4
 OUTPUT_PACKET = 64
+BULK_PACKET = 64
 OUTPUT_END = 0
 TRANSFER_COMMAND = b"# HOST-CMD: USB_TRANSFER "
 ANSWER_OK = b"K"
@@ -64,6 +66,8 @@ def transfer(usb, arguments):
     try:
         if operation == "IN":
             return usb.bulk_in(endpoint, size) == fill(endpoint, size)
+        if operation == "IN_ZLP":
+            return usb.bulk_in(endpoint, size + BULK_PACKET) == fill(endpoint, size)
         if operation == "OUT":
             usb.bulk_out(endpoint, fill(endpoint, size))
             return True

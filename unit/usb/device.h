@@ -63,6 +63,7 @@ bool usb_wait_irq(uint16_t flag, uint32_t timeout_ms);
 uint16_t usb_read_status(uint16_t ep);
 bool usb_wait_setup(struct usb_setup *setup);
 bool usb_wait_endpoint(bool is_in, uint32_t n);
+bool usb_drain_endpoint_irqs(bool is_in, uint32_t n);
 bool usb_ep0_send(const void *data, uint16_t length);
 bool usb_ep0_wait_status_out(void);
 bool usb_ep0_ack_in(void);

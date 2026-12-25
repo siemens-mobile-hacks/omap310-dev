@@ -59,3 +59,11 @@ emulator_args = ["--sim", "none", "--usb-ip", "--no-usb-auto-attach"]
 [usb-stall]
 devices = ["siemens-sx1"]
 emulator_args = ["--sim", "none", "--usb-ip", "--no-usb-auto-attach"]
+
+[usb-dma-in]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim", "none", "--usb-ip", "--no-usb-auto-attach"]
+
+[usb-dma-out]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim", "none", "--usb-ip", "--no-usb-auto-attach"]

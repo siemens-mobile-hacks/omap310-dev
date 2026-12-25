@@ -257,27 +257,46 @@ bool usb_ep0_ack_in(void) {
 	return usb_read_status(EP_IN(0)) & USB_FUNC_STAT_FLG_ACK;
 }
 
-/* SPRU677 section 12.13: the interrupt of a test-protocol endpoint is cleared so that test endpoints get theirs. */
-static void usb_clear_protocol_irq(uint16_t flag, uint16_t src_mask, uint32_t src_shift, uint32_t ep) {
-	uint32_t src = (USB_FUNC_EPN_STAT & src_mask) >> src_shift;
+/* SPRU677 section 12.13: the endpoint that EPN_STAT names for the EPn interrupt of one direction. */
+static uint32_t usb_endpoint_irq_src(bool is_in) {
+	uint16_t status = USB_FUNC_EPN_STAT;
 
-	if ((USB_FUNC_IRQ_SRC & flag) && src == ep)
+	if (is_in)
+		return (status & USB_FUNC_EPN_STAT_EPn_TX_IT_src) >> USB_FUNC_EPN_STAT_EPn_TX_IT_src_SHIFT;
+	return (status & USB_FUNC_EPN_STAT_EPn_RX_IT_src) >> USB_FUNC_EPN_STAT_EPn_RX_IT_src_SHIFT;
+}
+
+/* The interrupt of a test-protocol endpoint is cleared so that the test endpoints get theirs. */
+static void usb_clear_protocol_irq(bool is_in, uint32_t n) {
+	uint16_t flag = is_in ? USB_FUNC_IRQ_SRC_EPn_TX : USB_FUNC_IRQ_SRC_EPn_RX;
+
+	if ((USB_FUNC_IRQ_SRC & flag) && usb_endpoint_irq_src(is_in) == n)
 		USB_FUNC_IRQ_SRC = flag;
 }
 
-/* SPRU677 section 12.13: waits for the EPn interrupt of endpoint @n and clears the ones of other endpoints. */
+/* Waits for the EPn interrupt of endpoint @n and clears the ones of other endpoints. */
 bool usb_wait_endpoint(bool is_in, uint32_t n) {
 	uint16_t flag = is_in ? USB_FUNC_IRQ_SRC_EPn_TX : USB_FUNC_IRQ_SRC_EPn_RX;
-	uint16_t src_mask = is_in ? USB_FUNC_EPN_STAT_EPn_TX_IT_src : USB_FUNC_EPN_STAT_EPn_RX_IT_src;
-	uint32_t src_shift = is_in ? USB_FUNC_EPN_STAT_EPn_TX_IT_src_SHIFT : USB_FUNC_EPN_STAT_EPn_RX_IT_src_SHIFT;
 
 	while (usb_wait_irq(flag, USB_TEST_TIMEOUT_MS)) {
-		uint32_t src = (USB_FUNC_EPN_STAT & src_mask) >> src_shift;
+		uint32_t src = usb_endpoint_irq_src(is_in);
 		USB_FUNC_IRQ_SRC = flag;
 		if (src == n)
 			return true;
 	}
 	return false;
+}
+
+/* Clears the pending EPn interrupts of one direction; returns whether endpoint @n had one. */
+bool usb_drain_endpoint_irqs(bool is_in, uint32_t n) {
+	uint16_t flag = is_in ? USB_FUNC_IRQ_SRC_EPn_TX : USB_FUNC_IRQ_SRC_EPn_RX;
+	bool is_seen = false;
+
+	while (USB_FUNC_IRQ_SRC & flag) {
+		is_seen |= usb_endpoint_irq_src(is_in) == n;
+		USB_FUNC_IRQ_SRC = flag;
+	}
+	return is_seen;
 }
 
 static void usb_console_flush(void) {
@@ -287,8 +306,7 @@ static void usb_console_flush(void) {
 		if (stopwatch_elapsed_ms(start) >= USB_TEST_TIMEOUT_MS)
 			break;
 	}
-	usb_clear_protocol_irq(USB_FUNC_IRQ_SRC_EPn_TX, USB_FUNC_EPN_STAT_EPn_TX_IT_src,
-		USB_FUNC_EPN_STAT_EPn_TX_IT_src_SHIFT, CONSOLE_IN);
+	usb_clear_protocol_irq(true, CONSOLE_IN);
 	usb_write_fifo(EP_IN(CONSOLE_IN), console_buffer, console_count);
 	console_count = 0;
 }
@@ -317,8 +335,7 @@ static uint8_t usb_read_answer(void) {
 		answer = MMIO8(&USB_FUNC_DATA);
 	USB_FUNC_CTRL = USB_FUNC_CTRL_Set_FIFO_En;
 	USB_FUNC_EP_NUM = 0;
-	usb_clear_protocol_irq(USB_FUNC_IRQ_SRC_EPn_RX, USB_FUNC_EPN_STAT_EPn_RX_IT_src,
-		USB_FUNC_EPN_STAT_EPn_RX_IT_src_SHIFT, ANSWER_OUT);
+	usb_clear_protocol_irq(false, ANSWER_OUT);
 	return answer;
 }
 

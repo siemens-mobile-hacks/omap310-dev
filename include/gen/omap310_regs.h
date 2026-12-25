@@ -1120,6 +1120,15 @@
 
 /* DMA interrupt enable */
 #define	USB_FUNC_DMA_IRQ_EN						MMIO16(USB_FUNC_BASE + 0x2C)
+#define	USB_FUNC_DMA_IRQ_EN_RX0_EOT_IE			BIT(0)										 // Receive DMA channel 0 end of transfer interrupt enable
+#define	USB_FUNC_DMA_IRQ_EN_RX0_Cnt_IE			BIT(1)										 // Receive DMA channel 0 transactions count interrupt enable
+#define	USB_FUNC_DMA_IRQ_EN_TX0_Done_IE			BIT(2)										 // Transmit DMA channel 0 done interrupt enable
+#define	USB_FUNC_DMA_IRQ_EN_RX1_EOT_IE			BIT(4)										 // Receive DMA channel 1 end of transfer interrupt enable
+#define	USB_FUNC_DMA_IRQ_EN_RX1_Cnt_IE			BIT(5)										 // Receive DMA channel 1 transactions count interrupt enable
+#define	USB_FUNC_DMA_IRQ_EN_TX1_Done_IE			BIT(6)										 // Transmit DMA channel 1 done interrupt enable
+#define	USB_FUNC_DMA_IRQ_EN_RX2_EOT_IE			BIT(8)										 // Receive DMA channel 2 end of transfer interrupt enable
+#define	USB_FUNC_DMA_IRQ_EN_RX2_Cnt_IE			BIT(9)										 // Receive DMA channel 2 transactions count interrupt enable
+#define	USB_FUNC_DMA_IRQ_EN_TX2_Done_IE			BIT(10)										 // Transmit DMA channel 2 done interrupt enable
 
 /* Interrupt source; write 1 to clear */
 #define	USB_FUNC_IRQ_SRC						MMIO16(USB_FUNC_BASE + 0x30)
