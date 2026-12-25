@@ -53,11 +53,15 @@ static void test_reset_values(void) {
 	test_eq_u32("GPIO_DEBOUNCING_REG", 0, MPUIO_GPIO_DEBOUNCING_REG);
 #ifdef BOARD_GPIO_PULL_RESISTORS_A_KB0
 	test_eq_u32("KBR_LATCH reads the row pullups", MPUIO_KBR_LATCH_KBR_LATCH, MPUIO_KBR_LATCH);
-	test_eq_u32("KBD_INT without a key", MPUIO_KBD_INT_KBD_INT, MPUIO_KBD_INT);
+	test_eq_u32("KBD_INT without a key", 0, MPUIO_KBD_INT);
 #endif
 }
 
-/* SPRU679A section 2.3: a low row requests the keyboard interrupt after one 32-kHz period. */
+/*
+ * SPRU679A section 2.3: a low row requests the keyboard interrupt after one 32-kHz period.
+ * SPRU679A Table 19 gives KBD_INT as active low, but the SX1 Symbian keypad interrupt handler (50041718) scans the
+ * matrix only when the bit reads 1.
+ */
 static void test_keyboard_interrupt(void) {
 	test_category("Keyboard interrupt");
 	uint32_t mux = CONFIG_FUNC_MUX_CTRL_6;
@@ -71,17 +75,17 @@ static void test_keyboard_interrupt(void) {
 
 	test_check("request in IH2", is_requested);
 	test_check("after the 32-kHz filter", elapsed_us >= OSC32K_PERIOD_US * 9 / 10);
-	test_eq_u32("KBD_INT is active low", 0, MPUIO_KBD_INT);
+	test_eq_u32("KBD_INT is active high", MPUIO_KBD_INT_KBD_INT, MPUIO_KBD_INT);
 
 	MPUIO_KBD_MASKIT = MPUIO_KBD_MASKIT_KBD_MASKIT;
-	test_eq_u32("KBD_MASKIT masks the interrupt", MPUIO_KBD_INT_KBD_INT, MPUIO_KBD_INT);
+	test_eq_u32("KBD_MASKIT masks the interrupt", 0, MPUIO_KBD_INT);
 	MPUIO_KBD_MASKIT = 0;
 
 	/* SPRS197D Table 2-3: a deselected KB.R[6] input reads 1. */
 	CONFIG_FUNC_MUX_CTRL_6 = mux;
 	start = stopwatch_get();
-	while ((MPUIO_KBD_INT & MPUIO_KBD_INT_KBD_INT) == 0 && stopwatch_elapsed_ms(start) < TIMEOUT_MS);
-	test_eq_u32("released with the row", MPUIO_KBD_INT_KBD_INT, MPUIO_KBD_INT);
+	while ((MPUIO_KBD_INT & MPUIO_KBD_INT_KBD_INT) != 0 && stopwatch_elapsed_ms(start) < TIMEOUT_MS);
+	test_eq_u32("released with the row", 0, MPUIO_KBD_INT);
 }
 
 static void test_gpio_interrupt(void) {
