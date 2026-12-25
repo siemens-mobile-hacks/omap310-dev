@@ -146,6 +146,30 @@ static void test_frame_done(void) {
 	lcdc_disable();
 }
 
+/*
+ * SPRU678A Table 11: EN_LCDCK = 0 stops LCD_CK. The controller keeps its state while the clock is stopped and goes on
+ * with the same frame when it returns; the SX1 Symbian display driver stops LCD_CK two lines into every frame.
+ */
+static void test_stopped_clock(void) {
+	test_category("Stopped LCD_CK");
+	LCDC_LcdControl = LCDC_LcdControl_LCDTFT_ACTIVE | LCDC_LcdControl_PLM_DATA | LCDC_LcdControl_LCDEN;
+	stopwatch_t start = stopwatch_get();
+	LCDC_LcdControl &= ~LCDC_LcdControl_LCDEN;
+	while (stopwatch_elapsed_us(start) < FRAME_US / 2);
+	CLKM_ARM_IDLECT2 &= ~CLKM_ARM_IDLECT2_EN_LCDCK;
+	uint32_t remaining_us = FRAME_US - stopwatch_elapsed_us(start);
+
+	stopwatch_t stop = stopwatch_get();
+	while (stopwatch_elapsed_us(stop) < 2 * FRAME_US);
+	start = stopwatch_get();
+	CLKM_ARM_IDLECT2 |= CLKM_ARM_IDLECT2_EN_LCDCK;
+	bool is_done = test_wait_for_flag(&LCDC_LcdStatus, LCDC_LcdStatus_Done, TIMEOUT_MS);
+	uint32_t elapsed_us = stopwatch_elapsed_us(start);
+
+	test_check("Done after the clock returns", is_done);
+	test_check("after the rest of the frame", lcdc_is_within(elapsed_us, remaining_us));
+}
+
 int main(void) {
 	test_start("LCDC test");
 	test_reset_values();
@@ -153,5 +177,6 @@ int main(void) {
 	test_palette_loading();
 	test_frame_period();
 	test_frame_done();
+	test_stopped_clock();
 	return test_finish();
 }
