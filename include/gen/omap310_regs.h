@@ -3593,6 +3593,9 @@
 // JTAG
 // JTAG identification code (SPRU671 section 16.1, SPRS197 Table 3-51)
 #define	JTAG_BASE								0xFFFED400
+/* Chip identification */
+#define	JTAG_OMAP32_ID_0						MMIO32(JTAG_BASE + 0x00)
+
 /* ID code */
 #define	JTAG_IDCODE								MMIO32(JTAG_BASE + 0x04)
 #define	JTAG_IDCODE_FIXED_LSB					BIT(0)						 // Fixed LSB
