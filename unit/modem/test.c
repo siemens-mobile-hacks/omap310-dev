@@ -540,6 +540,35 @@ static void test_startup_reason(void) {
 		sizeof(stored_reason)));
 }
 
+/*
+ * linux-on-sx1 doc/sx1.ipc.ods: SimGetDomesticLanguageReq returns 0x10 on a real SX1 and SimSetDomesticLanguageReq
+ * changes it; PowerOffSetOfflineModeStateReq (group 10, command 5) and PowerUpGetOfflineModeStateReq (group 9,
+ * command 12) write and read one octet.
+ */
+static void test_ipc_settings(void) {
+	static const uint8_t get_language[] = { 0x00, 0x03, 0x06, 0xFF, 0x00, 0x00 };
+	static const uint8_t default_language[] = { 0x01, 0x03, 0x06, 0x30, 0x01, 0x00, 0x10 };
+	static const uint8_t set_language[] = { 0x00, 0x03, 0x07, 0xFF, 0x01, 0x00, 0x05 };
+	static const uint8_t set_language_reply[] = { 0x01, 0x03, 0x07, 0x30, 0x00, 0x00 };
+	static const uint8_t stored_language[] = { 0x01, 0x03, 0x06, 0x30, 0x01, 0x00, 0x05 };
+	static const uint8_t get_offline[] = { 0x00, 0x09, 0x0C, 0xFF, 0x00, 0x00 };
+	static const uint8_t set_offline[] = { 0x00, 0x0A, 0x05, 0xFF, 0x01, 0x00, 0x01 };
+	static const uint8_t set_offline_reply[] = { 0x01, 0x0A, 0x05, 0x30, 0x00, 0x00 };
+	static const uint8_t stored_offline[] = { 0x01, 0x09, 0x0C, 0x30, 0x01, 0x00, 0x01 };
+
+	test_category("IPC settings");
+	test_check("default language", ipc_has_reply(IPC_DLCI, get_language, sizeof(get_language), default_language,
+		sizeof(default_language)));
+	test_check("set language", ipc_has_reply(IPC_DLCI, set_language, sizeof(set_language), set_language_reply,
+		sizeof(set_language_reply)));
+	test_check("stored language", ipc_has_reply(IPC_DLCI, get_language, sizeof(get_language), stored_language,
+		sizeof(stored_language)));
+	test_check("set offline mode", ipc_has_reply(IPC_DLCI, set_offline, sizeof(set_offline), set_offline_reply,
+		sizeof(set_offline_reply)));
+	test_check("stored offline mode", ipc_has_reply(IPC_DLCI, get_offline, sizeof(get_offline), stored_offline,
+		sizeof(stored_offline)));
+}
+
 int main(void) {
 	test_start("GSM modem test");
 	test_multiplexer();
@@ -557,5 +586,6 @@ int main(void) {
 	test_rtc();
 	test_indications();
 	test_startup_reason();
+	test_ipc_settings();
 	return test_finish();
 }
