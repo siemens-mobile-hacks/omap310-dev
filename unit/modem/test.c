@@ -289,6 +289,60 @@ static void test_siemens(void) {
 	test_check("card ID", reply_has("AT^SCID", "^SCID: "));
 }
 
+/*
+ * 3GPP TS 27.007 sections 6.7, 7.11, 7.13 and 7.15: the bearer is a TA setting; call actions need a call or the
+ * network.
+ */
+static void test_call_control(void) {
+	test_category("Call control");
+	at("AT+CBST=71");
+	test_check("bearer read", reply_has("AT+CBST?", "+CBST: 71,0,1\r\n"));
+	test_check("no call to hold", reply_has("AT+CHLD=1", "+CME ERROR: operation not allowed\r\n"));
+	test_check("forwarding needs the network", reply_has("AT+CCFC=0,2", "+CME ERROR: no network service\r\n"));
+	at("AT+CUSD=1");
+	test_check("USSD reporting read", reply_has("AT+CUSD?", "+CUSD: 1\r\n"));
+	test_check("USSD needs the network", reply_has("AT+CUSD=1,\"*100#\"", "+CME ERROR: no network service\r\n"));
+}
+
+/*
+ * 3GPP TS 27.007 sections 10.1.1, 10.1.4, 10.1.9, 10.1.10 and 10.1.20, R75 AT^SGDCONT: a context defined by +CGDCONT
+ * is one of the Siemens contexts; attaching reports the GPRS registration, activation needs the network.
+ */
+static void test_gprs(void) {
+	test_category("GPRS");
+	at("AT+CGDCONT=1,\"IP\",\"internet\"");
+	test_check("read", reply_has("AT+CGDCONT?", "+CGDCONT: 1,\"IP\",\"internet\",\"\",0,0\r\n"));
+	test_check("Siemens view", reply_has("AT^SGDCONT?", "^SGDCONT: 1,\"IP\",\"internet\",\"\",0,0\r\n"));
+	at("AT+CGQREQ=1,1,2,3,4,31");
+	test_check("QoS read", reply_has("AT+CGQREQ?", "+CGQREQ: 1,1,2,3,4,31\r\n"));
+	at("AT+CGREG=1");
+	at("AT+CGATT=1");
+	test_check("registration URC", reply_has("AT", "+CGREG: 1\r\n"));
+	test_check("attached", reply_has("AT+CGATT?", "+CGATT: 1\r\n"));
+	test_check("activation needs the network", reply_has("AT+CGACT=1,1", "+CME ERROR: no network service\r\n"));
+	test_check("detach", reply_has("AT+CGATT=0", "\r\nOK\r\n"));
+	at("AT+CGDCONT=1");
+	test_check("undefined", reply_has("AT+CGDCONT?", "\r\nOK\r\n") && !strstr(reply, "+CGDCONT:"));
+}
+
+/* 3GPP TS 27.007 sections 8.15 and 8.16: the ME clock keeps the set time and zone; the alarm keeps its time. */
+static void test_clock(void) {
+	test_category("Clock");
+	at("AT+CCLK=\"26/12/25,10:20:30+12\"");
+	test_check("read", reply_has("AT+CCLK?", "+CCLK: \"26/12/25,10:20:3"));
+	test_check("time zone", strstr(reply, "+12\"\r\n") != NULL);
+	at("AT+CALA=\"07:30\"");
+	test_check("alarm read", reply_has("AT+CALA?", "+CALA: \"07:30\",1,"));
+}
+
+/* TC35i AT^SALS and R75 AT^SNFS. */
+static void test_siemens_settings(void) {
+	test_category("Siemens settings");
+	at("AT^SALS=1,2");
+	test_check("line read", reply_has("AT^SALS?", "^SALS: 1,2\r\n"));
+	test_check("handsfree needs an accessory", reply_has("AT^SNFS=1", "+CME ERROR: operation not allowed\r\n"));
+}
+
 int main(void) {
 	test_start("GSM modem test");
 	test_multiplexer();
@@ -297,5 +351,9 @@ int main(void) {
 	test_phonebook();
 	test_sms();
 	test_siemens();
+	test_call_control();
+	test_gprs();
+	test_clock();
+	test_siemens_settings();
 	return test_finish();
 }
