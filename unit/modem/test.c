@@ -12,7 +12,8 @@
 #define UART					UART2
 #define BAUD_RATE				115200
 #define AT_DLCI					1
-/* linux-on-sx1 doc/sx1.ipc.ods, sheet Сервер: the SX1 Symbian sound driver SoundDevice.mda talks on DLCI 6. */
+/* linux-on-sx1 doc/sx1.ipc.ods, sheet Сервер: the DSY sends its requests on DLCI 4, SoundDevice.mda talks on DLCI 6. */
+#define IPC_DLCI				4
 #define SOUND_DLCI				6
 #define REPLY_TIMEOUT_MS		3000
 #define SIM_READY_TIMEOUT_MS	3000
@@ -418,6 +419,39 @@ static void test_sound(void) {
 		sizeof(pcm_close_reply)));
 }
 
+/*
+ * linux-on-sx1 doc/sx1.ipc.ods: PowerUpRtcSetupReq (group 9, command 9) carries second, minute, hour, day, month,
+ * year and day of the week as 16-bit words and one more octet, as the SX1 Symbian image sends it after its time
+ * dialog; PowerUpRtcTransferReq returns the same words. The modem has one clock, which +CCLK reads too.
+ */
+static void test_rtc(void) {
+	static const uint8_t rtc_setup[] = {
+		0x00, 0x09, 0x09, 0xFF, 0x0F, 0x00,
+		0x00, 0x00, 0x1B, 0x00, 0x05, 0x00, 0x1A, 0x00, 0x0C, 0x00, 0xEA, 0x07, 0x06, 0x00, 0x0C,
+	};
+	static const uint8_t rtc_setup_reply[] = { 0x01, 0x09, 0x09, 0x30, 0x00, 0x00 };
+	static const uint8_t rtc_transfer[] = { 0x00, 0x09, 0x03, 0xFF, 0x00, 0x00 };
+	static const uint8_t rtc_transfer_header[] = { 0x01, 0x09, 0x03, 0x30, 0x0E, 0x00 };
+	/* 27 minutes past 5, 26 December 2026, a Saturday; the seconds word precedes it. */
+	static const uint8_t rtc_transfer_time[] = {
+		0x1B, 0x00, 0x05, 0x00, 0x1A, 0x00, 0x0C, 0x00, 0xEA, 0x07, 0x06, 0x00,
+	};
+	uint32_t time_offset = sizeof(rtc_transfer_header) + sizeof(uint16_t);
+	uint8_t reply[CMUX_INFO_MAX] = { 0 };
+	uint32_t size;
+
+	test_category("IPC clock");
+	test_check("DLCI 4 opens", cmux_open(IPC_DLCI));
+	test_check("setup", ipc_has_reply(IPC_DLCI, rtc_setup, sizeof(rtc_setup), rtc_setup_reply,
+		sizeof(rtc_setup_reply)));
+	test_check("transfer", ipc_request(IPC_DLCI, rtc_transfer, sizeof(rtc_transfer), reply, &size) &&
+		size == time_offset + sizeof(rtc_transfer_time) &&
+		!memcmp(reply, rtc_transfer_header, sizeof(rtc_transfer_header)));
+	test_check("transfer time", !memcmp(&reply[time_offset], rtc_transfer_time, sizeof(rtc_transfer_time)) &&
+		reply[sizeof(rtc_transfer_header)] < 5);
+	test_check("+CCLK", reply_has("AT+CCLK?", "+CCLK: \"26/12/26,05:27:0"));
+}
+
 int main(void) {
 	test_start("GSM modem test");
 	test_multiplexer();
@@ -432,5 +466,6 @@ int main(void) {
 	test_siemens_settings();
 	test_usb_cable();
 	test_sound();
+	test_rtc();
 	return test_finish();
 }
