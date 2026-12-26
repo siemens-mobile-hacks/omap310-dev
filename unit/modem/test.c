@@ -14,6 +14,7 @@
 #define AT_DLCI					1
 /* linux-on-sx1 doc/sx1.ipc.ods, sheet Сервер: the DSY sends its requests on DLCI 4, SoundDevice.mda talks on DLCI 6. */
 #define IPC_DLCI				4
+#define INDICATION_DLCI			5
 #define SOUND_DLCI				6
 #define REPLY_TIMEOUT_MS		3000
 #define SIM_READY_TIMEOUT_MS	3000
@@ -148,6 +149,29 @@ static bool ipc_has_reply(
 		!memcmp(reply, expected, size);
 }
 
+static bool is_indication(
+	uint8_t dlci,
+	uint8_t control,
+	const uint8_t *info,
+	uint32_t size,
+	const uint8_t *expected,
+	uint32_t expected_size
+) {
+	return dlci == INDICATION_DLCI && control == CMUX_UIH && size == expected_size && !memcmp(info, expected, size);
+}
+
+static bool wait_for_indication(const uint8_t *expected, uint32_t expected_size) {
+	uint8_t info[CMUX_INFO_MAX];
+	uint8_t dlci, control;
+	uint32_t size;
+
+	while (cmux_receive(&dlci, &control, info, &size)) {
+		if (is_indication(dlci, control, info, size, expected, expected_size))
+			return true;
+	}
+	return false;
+}
+
 static bool is_final_result(void) {
 	static const char *const finals[] = { "\r\nOK\r\n", "\r\nERROR\r\n" };
 
@@ -212,6 +236,29 @@ static const char *at(const char *command) {
 
 static bool reply_has(const char *command, const char *expected) {
 	return strstr(at(command), expected) != NULL;
+}
+
+/* Sends an AT command and waits for both its final result and the expected indication on DLCI 5. */
+static bool at_has_indication(const char *command, const uint8_t *expected, uint32_t expected_size) {
+	uint8_t info[CMUX_INFO_MAX];
+	uint8_t dlci, control;
+	uint32_t size;
+	bool has_result = false;
+	bool has_indication = false;
+
+	at_send(command);
+	cmux_send(AT_DLCI, CMUX_UIH, "\r", 1);
+	while (!(has_result && has_indication) && cmux_receive(&dlci, &control, info, &size)) {
+		if (is_indication(dlci, control, info, size, expected, expected_size)) {
+			has_indication = true;
+		} else if (dlci == AT_DLCI && control == CMUX_UIH && reply_size + size < REPLY_MAX) {
+			memcpy(&reply[reply_size], info, size);
+			reply_size += size;
+			reply[reply_size] = '\0';
+			has_result = is_final_result();
+		}
+	}
+	return has_indication && strstr(reply, "\r\nOK\r\n");
 }
 
 static bool wait_for_sim(void) {
@@ -452,6 +499,26 @@ static void test_rtc(void) {
 	test_check("+CCLK", reply_has("AT+CCLK?", "+CCLK: \"26/12/26,05:27:0"));
 }
 
+/*
+ * linux-on-sx1 doc/sx1.ipc.ods: after PowerUpIndicationObserverOkReq the modem sends its indications on DLCI 5;
+ * RssiNetworkBarsRes (group 7, command 0) carries the network bars, 4 in the recorded traffic. Without the network,
+ * after +CFUN=4 (3GPP TS 27.007 section 8.2), there are no bars.
+ */
+static void test_indications(void) {
+	static const uint8_t observer_ok[] = { 0x00, 0x09, 0x0B, 0xFF, 0x00, 0x00 };
+	static const uint8_t observer_ok_reply[] = { 0x01, 0x09, 0x0B, 0x30, 0x00, 0x00 };
+	static const uint8_t bars_4[] = { 0x02, 0x07, 0x00, 0xFF, 0x02, 0x00, 0x04, 0x00 };
+	static const uint8_t bars_0[] = { 0x02, 0x07, 0x00, 0xFF, 0x02, 0x00, 0x00, 0x00 };
+
+	test_category("IPC indications");
+	test_check("DLCI 5 opens", cmux_open(INDICATION_DLCI));
+	test_check("observer ready", ipc_has_reply(IPC_DLCI, observer_ok, sizeof(observer_ok), observer_ok_reply,
+		sizeof(observer_ok_reply)));
+	test_check("network bars", wait_for_indication(bars_4, sizeof(bars_4)));
+	test_check("radio off", at_has_indication("AT+CFUN=4", bars_0, sizeof(bars_0)));
+	test_check("radio on", at_has_indication("AT+CFUN=1", bars_4, sizeof(bars_4)));
+}
+
 int main(void) {
 	test_start("GSM modem test");
 	test_multiplexer();
@@ -467,5 +534,6 @@ int main(void) {
 	test_usb_cable();
 	test_sound();
 	test_rtc();
+	test_indications();
 	return test_finish();
 }
