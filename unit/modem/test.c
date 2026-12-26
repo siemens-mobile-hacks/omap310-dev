@@ -12,6 +12,8 @@
 #define UART					UART2
 #define BAUD_RATE				115200
 #define AT_DLCI					1
+/* linux-on-sx1 doc/sx1.ipc.ods, sheet Сервер: the SX1 Symbian sound driver SoundDevice.mda talks on DLCI 6. */
+#define SOUND_DLCI				6
 #define REPLY_TIMEOUT_MS		3000
 #define SIM_READY_TIMEOUT_MS	3000
 #define ACCESSORY_TIMEOUT_MS	3000
@@ -117,6 +119,32 @@ static bool cmux_open(uint8_t dlci) {
 			return true;
 	}
 	return false;
+}
+
+/* Sends one IPC message on dlci and receives the next frame on it; reply holds CMUX_INFO_MAX octets. */
+static bool ipc_request(uint8_t dlci, const uint8_t *request, uint32_t request_size, uint8_t *reply, uint32_t *size) {
+	uint8_t frame_dlci, control;
+
+	cmux_send(dlci, CMUX_UIH, request, request_size);
+	while (cmux_receive(&frame_dlci, &control, reply, size)) {
+		if (frame_dlci == dlci && control == CMUX_UIH)
+			return true;
+	}
+	return false;
+}
+
+static bool ipc_has_reply(
+	uint8_t dlci,
+	const uint8_t *request,
+	uint32_t request_size,
+	const uint8_t *expected,
+	uint32_t expected_size
+) {
+	uint8_t reply[CMUX_INFO_MAX];
+	uint32_t size;
+
+	return ipc_request(dlci, request, request_size, reply, &size) && size == expected_size &&
+		!memcmp(reply, expected, size);
 }
 
 static bool is_final_result(void) {
@@ -367,6 +395,29 @@ static void test_usb_cable(void) {
 	test_check("plugged", wait_for_urc("^SACD: 3,15,1\r\n"));
 }
 
+/*
+ * linux-on-sx1 doc/sx1.ipc.ods, sheet Sound: the sound driver sends [0, group, command, 0, length] and its data,
+ * and the modem answers [1, group, command, 0, 0, 0]; the requests and replies are taken from that traffic of a real
+ * SX1.
+ */
+static void test_sound(void) {
+	static const uint8_t set_audio_device[] = { 0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00 };
+	static const uint8_t set_audio_device_reply[] = { 0x01, 0x00, 0x01, 0x00, 0x00, 0x00 };
+	static const uint8_t dac_open_default[] = { 0x00, 0x00, 0x03, 0x00, 0x04, 0x00, 0x07, 0x00, 0x04, 0x00 };
+	static const uint8_t dac_open_default_reply[] = { 0x01, 0x00, 0x03, 0x00, 0x00, 0x00 };
+	static const uint8_t pcm_close[] = { 0x00, 0x01, 0x02, 0x00, 0x00, 0x00 };
+	static const uint8_t pcm_close_reply[] = { 0x01, 0x01, 0x02, 0x00, 0x00, 0x00 };
+
+	test_category("Sound IPC");
+	test_check("DLCI 6 opens", cmux_open(SOUND_DLCI));
+	test_check("set audio device", ipc_has_reply(SOUND_DLCI, set_audio_device, sizeof(set_audio_device),
+		set_audio_device_reply, sizeof(set_audio_device_reply)));
+	test_check("open DAC", ipc_has_reply(SOUND_DLCI, dac_open_default, sizeof(dac_open_default),
+		dac_open_default_reply, sizeof(dac_open_default_reply)));
+	test_check("close PCM", ipc_has_reply(SOUND_DLCI, pcm_close, sizeof(pcm_close), pcm_close_reply,
+		sizeof(pcm_close_reply)));
+}
+
 int main(void) {
 	test_start("GSM modem test");
 	test_multiplexer();
@@ -380,5 +431,6 @@ int main(void) {
 	test_clock();
 	test_siemens_settings();
 	test_usb_cable();
+	test_sound();
 	return test_finish();
 }
