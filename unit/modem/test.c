@@ -519,6 +519,27 @@ static void test_indications(void) {
 	test_check("radio on", at_has_indication("AT+CFUN=1", bars_4, sizeof(bars_4)));
 }
 
+/*
+ * linux-on-sx1 doc/sx1.ipc.ods: PowerUpGetSwStartupReasonReq returns 0x64 on a real SX1;
+ * PowerOffSetSwStartupReasonReq (group 10, command 4) stores the reason the software reports at its next start, as
+ * the Linux image does before it reboots.
+ */
+static void test_startup_reason(void) {
+	static const uint8_t get_reason[] = { 0x00, 0x09, 0x08, 0xFF, 0x00, 0x00 };
+	static const uint8_t default_reason[] = { 0x01, 0x09, 0x08, 0x30, 0x02, 0x00, 0x64, 0x00 };
+	static const uint8_t set_reason[] = { 0x00, 0x0A, 0x04, 0xFF, 0x02, 0x00, 0x2A, 0x00 };
+	static const uint8_t set_reason_reply[] = { 0x01, 0x0A, 0x04, 0x30, 0x00, 0x00 };
+	static const uint8_t stored_reason[] = { 0x01, 0x09, 0x08, 0x30, 0x02, 0x00, 0x2A, 0x00 };
+
+	test_category("IPC startup reason");
+	test_check("default", ipc_has_reply(IPC_DLCI, get_reason, sizeof(get_reason), default_reason,
+		sizeof(default_reason)));
+	test_check("set", ipc_has_reply(IPC_DLCI, set_reason, sizeof(set_reason), set_reason_reply,
+		sizeof(set_reason_reply)));
+	test_check("stored", ipc_has_reply(IPC_DLCI, get_reason, sizeof(get_reason), stored_reason,
+		sizeof(stored_reason)));
+}
+
 int main(void) {
 	test_start("GSM modem test");
 	test_multiplexer();
@@ -535,5 +556,6 @@ int main(void) {
 	test_sound();
 	test_rtc();
 	test_indications();
+	test_startup_reason();
 	return test_finish();
 }
