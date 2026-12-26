@@ -14,6 +14,7 @@
 #define AT_DLCI					1
 #define REPLY_TIMEOUT_MS		3000
 #define SIM_READY_TIMEOUT_MS	3000
+#define ACCESSORY_TIMEOUT_MS	3000
 #define REPLY_MAX				1024
 /* SPRS197D Table 2-3: the V6 and W5 pads drive UART2.TX and UART2.RTS in mode 1; after reset they drive low. */
 #define V6_UART2_TX				1
@@ -194,6 +195,16 @@ static bool wait_for_sim(void) {
 	return false;
 }
 
+static bool wait_for_urc(const char *urc) {
+	stopwatch_t start = stopwatch_get();
+
+	while (stopwatch_elapsed_ms(start) < ACCESSORY_TIMEOUT_MS) {
+		if (reply_has("AT", urc))
+			return true;
+	}
+	return false;
+}
+
 static void uart_select_pads(void) {
 	uint32_t mux = CONFIG_FUNC_MUX_CTRL_C & ~(CONFIG_FUNC_MUX_CTRL_C_CONF_TX2_R | CONFIG_FUNC_MUX_CTRL_C_CONF_RTS2_R);
 
@@ -343,6 +354,19 @@ static void test_siemens_settings(void) {
 	test_check("handsfree needs an accessory", reply_has("AT^SNFS=1", "+CME ERROR: operation not allowed\r\n"));
 }
 
+/*
+ * R75 AT^SACD: in mode 3 the SX1 modem reports the USB cable on the IO connector as ^SACD: 3,15,<state>
+ * (linux-on-sx1 doc/sx1.ipc.ods, real SX1 traffic).
+ */
+static void test_usb_cable(void) {
+	test_category("USB cable");
+	at("AT^SACD=3");
+	test_set_accessory("none");
+	test_check("unplugged", wait_for_urc("^SACD: 3,15,0\r\n"));
+	test_set_accessory("usb-cable");
+	test_check("plugged", wait_for_urc("^SACD: 3,15,1\r\n"));
+}
+
 int main(void) {
 	test_start("GSM modem test");
 	test_multiplexer();
@@ -355,5 +379,6 @@ int main(void) {
 	test_gprs();
 	test_clock();
 	test_siemens_settings();
+	test_usb_cable();
 	return test_finish();
 }

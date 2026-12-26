@@ -61,6 +61,10 @@ int test_finish(void) {
 	return state.failures ? 1 : 0;
 }
 
+void test_set_accessory(const char *name) {
+	printf("# HOST-CMD: ACCESSORY %s\n", name);
+}
+
 void test_skip(const char *name, const char *reason) {
 	state.assertions++;
 	printf("ok %u - %s%s # SKIP %s%s\n", state.assertions, COLOR_YELLOW, name, reason, COLOR_RESET);
