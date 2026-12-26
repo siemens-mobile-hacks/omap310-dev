@@ -16,6 +16,8 @@
 #define IPC_DLCI				4
 #define INDICATION_DLCI			5
 #define SOUND_DLCI				6
+/* linux-on-sx1 include/arch/sx1/ipc_dsy.h: [destination, group, command, status, length low, length high]. */
+#define IPC_HEADER_SIZE			6
 #define REPLY_TIMEOUT_MS		3000
 #define SIM_READY_TIMEOUT_MS	3000
 #define ACCESSORY_TIMEOUT_MS	3000
@@ -133,6 +135,24 @@ static bool ipc_request(uint8_t dlci, const uint8_t *request, uint32_t request_s
 			return true;
 	}
 	return false;
+}
+
+/* Sends one IPC message and returns the length of its reply, which may span several frames, or 0 on a timeout. */
+static uint32_t ipc_get_reply_length(uint8_t dlci, const uint8_t *request, uint32_t request_size) {
+	uint8_t info[CMUX_INFO_MAX];
+	uint8_t frame_dlci, control;
+	uint32_t size;
+
+	if (!ipc_request(dlci, request, request_size, info, &size) || size < IPC_HEADER_SIZE)
+		return 0;
+
+	uint32_t length = IPC_HEADER_SIZE + (info[4] | (info[5] << 8));
+	uint32_t received = size;
+	while (received < length && cmux_receive(&frame_dlci, &control, info, &size)) {
+		if (frame_dlci == dlci && control == CMUX_UIH)
+			received += size;
+	}
+	return received == length ? length : 0;
 }
 
 static bool ipc_has_reply(
@@ -569,6 +589,26 @@ static void test_ipc_settings(void) {
 		sizeof(stored_offline)));
 }
 
+/*
+ * linux-on-sx1 doc/sx1.ipc.ods gives the reply lengths of the requests that return data: SimActivePendingLockTypeReq 8,
+ * SimGetSimlockStatusReq 8, DevMenuEnabledReq 7, DevMenuResetExitsReq 7 and BtBdDataFromEElite 66 octets.
+ */
+static void test_ipc_reply_lengths(void) {
+	static const uint8_t pending_lock[] = { 0x00, 0x03, 0x04, 0xFF, 0x00, 0x00 };
+	static const uint8_t simlock_status[] = { 0x00, 0x03, 0x08, 0xFF, 0x00, 0x00 };
+	static const uint8_t dev_menu_enabled[] = { 0x00, 0x06, 0x00, 0xFF, 0x00, 0x00 };
+	static const uint8_t dev_menu_reset_exits[] = { 0x00, 0x06, 0x1C, 0xFF, 0x00, 0x00 };
+	static const uint8_t bt_data[] = { 0x00, 0x08, 0x00, 0xFF, 0x00, 0x00 };
+
+	test_category("IPC reply lengths");
+	test_eq_u32("pending lock type", 8, ipc_get_reply_length(IPC_DLCI, pending_lock, sizeof(pending_lock)));
+	test_eq_u32("SIM-lock status", 8, ipc_get_reply_length(IPC_DLCI, simlock_status, sizeof(simlock_status)));
+	test_eq_u32("service menu enabled", 7, ipc_get_reply_length(IPC_DLCI, dev_menu_enabled, sizeof(dev_menu_enabled)));
+	test_eq_u32("service menu reset exits", 7, ipc_get_reply_length(IPC_DLCI, dev_menu_reset_exits,
+		sizeof(dev_menu_reset_exits)));
+	test_eq_u32("Bluetooth data", 66, ipc_get_reply_length(IPC_DLCI, bt_data, sizeof(bt_data)));
+}
+
 int main(void) {
 	test_start("GSM modem test");
 	test_multiplexer();
@@ -587,5 +627,6 @@ int main(void) {
 	test_indications();
 	test_startup_reason();
 	test_ipc_settings();
+	test_ipc_reply_lengths();
 	return test_finish();
 }
