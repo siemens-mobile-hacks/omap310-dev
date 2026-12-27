@@ -11,6 +11,14 @@ emulator_args = ["--sim", "none"]
 devices = ["siemens-sx1"]
 emulator_args = ["--sim", "none"]
 
+[camera-module]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim", "none"]
+
+[camera-capture]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim", "none"]
+
 [clock]
 devices = ["siemens-sx1"]
 emulator_args = ["--sim", "none"]

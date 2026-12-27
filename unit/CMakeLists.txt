@@ -10,6 +10,8 @@ set(CMAKE_C_EXTENSIONS OFF)
 include(test.cmake)
 
 add_peripheral_test(camera camera/test.c)
+add_peripheral_test(camera-module camera/module.c camera/tcm8210md.c)
+add_peripheral_test(camera-capture camera/capture.c camera/tcm8210md.c)
 add_peripheral_test(clock clock/test.c)
 add_peripheral_test(dma dma/test.c)
 add_peripheral_test(emifs emifs/test.c)
