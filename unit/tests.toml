@@ -59,6 +59,26 @@ emulator_args = ["--sim", "none"]
 devices = ["siemens-sx1"]
 emulator_args = ["--sim-imsi", "001010123456789", "--sim-pin1", "1234", "--sim-puk1", "12345678"]
 
+[modem-network]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim-imsi", "001010123456789", "--gsm-trxmux", "127.0.0.1:5750"]
+timeout = 180
+
+[modem-selection]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim-imsi", "001010123456789", "--gsm-roaming", "00102"]
+timeout = 180
+
+[modem-gprs]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim-imsi", "001010123456789", "--gsm-trxmux", "127.0.0.1:5750"]
+timeout = 180
+
+[modem-ppp]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim-imsi", "001010123456789", "--gsm-trxmux", "127.0.0.1:5750"]
+timeout = 180
+
 [mpuio]
 devices = ["siemens-sx1"]
 emulator_args = ["--sim", "none"]
