@@ -521,12 +521,14 @@ static void test_rtc(void) {
 
 /*
  * linux-on-sx1 doc/sx1.ipc.ods: after PowerUpIndicationObserverOkReq the modem sends its indications on DLCI 5;
- * RssiNetworkBarsRes (group 7, command 0) carries the network bars, 4 in the recorded traffic. Without the network,
- * after +CFUN=4 (3GPP TS 27.007 section 8.2), there are no bars.
+ * SimStateRes (group 3, command 0) reports 7 for a ready SIM, RssiNetworkBarsRes (group 7, command 0) carries the
+ * network bars, 4 in the recorded traffic. Without the network, after +CFUN=4 (3GPP TS 27.007 section 8.2), there are
+ * no bars.
  */
 static void test_indications(void) {
 	static const uint8_t observer_ok[] = { 0x00, 0x09, 0x0B, 0xFF, 0x00, 0x00 };
 	static const uint8_t observer_ok_reply[] = { 0x01, 0x09, 0x0B, 0x30, 0x00, 0x00 };
+	static const uint8_t sim_ready[] = { 0x02, 0x03, 0x00, 0xFF, 0x02, 0x00, 0x07, 0x00 };
 	static const uint8_t bars_4[] = { 0x02, 0x07, 0x00, 0xFF, 0x02, 0x00, 0x04, 0x00 };
 	static const uint8_t bars_0[] = { 0x02, 0x07, 0x00, 0xFF, 0x02, 0x00, 0x00, 0x00 };
 
@@ -534,6 +536,7 @@ static void test_indications(void) {
 	test_check("DLCI 5 opens", cmux_open(INDICATION_DLCI));
 	test_check("observer ready", ipc_has_reply(IPC_DLCI, observer_ok, sizeof(observer_ok), observer_ok_reply,
 		sizeof(observer_ok_reply)));
+	test_check("SIM ready", wait_for_indication(sim_ready, sizeof(sim_ready)));
 	test_check("network bars", wait_for_indication(bars_4, sizeof(bars_4)));
 	test_check("radio off", at_has_indication("AT+CFUN=4", bars_0, sizeof(bars_0)));
 	test_check("radio on", at_has_indication("AT+CFUN=1", bars_4, sizeof(bars_4)));
