@@ -9,6 +9,7 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 include(test.cmake)
 
+add_peripheral_test(camera camera/test.c)
 add_peripheral_test(clock clock/test.c)
 add_peripheral_test(dma dma/test.c)
 add_peripheral_test(emifs emifs/test.c)
