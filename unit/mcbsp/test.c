@@ -25,11 +25,16 @@
 #define DMA_RX_CH				2
 #define DMA_WORDS				16
 #define DMA_BLOCKS				3
+#define DMA_I2S_CH				8
+#define I2S_BLOCK_WORDS			2048
+#define I2S_BLOCK_LINE			BIT(DMA_CH2_CH8_IRQ)
+#define WORD_BITS				16
 
 #define MCBSP3_TX_LINE			BIT(10)
 #define MCBSP3_RX_LINE			BIT(11)
 
 static uint16_t tx_block[DMA_WORDS] __attribute__((aligned(16)));
+static uint16_t i2s_block[I2S_BLOCK_WORDS] __attribute__((aligned(16)));
 static uint16_t rx_blocks[DMA_WORDS * DMA_BLOCKS] __attribute__((aligned(16)));
 
 /* SPRU678A section 2.5 and Table 22: DSPXOR_CK clocks McBSP3 and DSPPER_nRST holds it in reset. */
@@ -368,6 +373,64 @@ static void test_external_clock(void) {
 	GPIO_DATA_OUTPUT_REG &= ~OSC_EN_BIT;
 }
 
+/* The interrupt handler wakes the CPU from the wait even while CPSR masks interrupts. */
+static uint16_t wait_for_i2s_block(void) {
+	__asm__ volatile("mcr p15, 0, %0, c7, c0, 4" : : "r" (0));
+	uint16_t status = DMA_CSR(DMA_I2S_CH);
+
+	IH_ITR(IH1) = ~I2S_BLOCK_LINE;
+	IH_CONTROL_REG(IH1) = IH_CONTROL_REG_NEW_IRQ_AGR;
+	return status;
+}
+
+/*
+ * SPRU592E sections 3.2.3 and 3.3.2: two words of 16 bits fill a frame of 32 CLKG cycles, so a block of words ends at a
+ * known time. The CPU sleeps in the meantime and touches no register that could show the progress.
+ */
+static void test_i2s_block_time(void) {
+	uint32_t source = (uint32_t) i2s_block;
+	uint32_t destination = (uint32_t) &MCBSP_DXR1(MCBSP1_BASE);
+	uint32_t expected_us = I2S_BLOCK_WORDS * WORD_BITS * (OSC_CLKGDV + 1) * 1000 / (OSC_FREQ / 1000);
+
+	test_category("I2S block time");
+	GPIO_DATA_OUTPUT_REG |= OSC_EN_BIT;
+	GPIO_DIRECTION_CONTROL_REG &= ~OSC_EN_BIT;
+	MCBSP_PCR0(MCBSP1_BASE) = MCBSP_PCR0_FSXM_INTERNAL | MCBSP_PCR0_CLKXM_INTERNAL;
+	MCBSP_XCR1(MCBSP1_BASE) = MCBSP_XCR1_XWDLEN1_BITS_16 | (1 << MCBSP_XCR1_XFRLEN1_SHIFT);
+	MCBSP_XCR2(MCBSP1_BASE) = 0;
+	MCBSP_SRGR1(MCBSP1_BASE) = OSC_CLKGDV;
+	MCBSP_SRGR2(MCBSP1_BASE) = MCBSP_SRGR2_CLKSM_CLKS | MCBSP_SRGR2_FSGM | (2 * WORD_BITS - 1);
+
+	DMA_CSDP(DMA_I2S_CH) = DMA_CSDP_DATA_TYPE_S16 | DMA_CSDP_SRC_EMIFF | DMA_CSDP_DST_TIPB_MPUI;
+	DMA_CSSA_L(DMA_I2S_CH) = source;
+	DMA_CSSA_U(DMA_I2S_CH) = source >> 16;
+	DMA_CDSA_L(DMA_I2S_CH) = destination;
+	DMA_CDSA_U(DMA_I2S_CH) = destination >> 16;
+	DMA_CEN(DMA_I2S_CH) = I2S_BLOCK_WORDS;
+	DMA_CFN(DMA_I2S_CH) = 1;
+	DMA_CICR(DMA_I2S_CH) = DMA_CICR_BLOCK_IE | DMA_CICR_DROP_IE;
+	DMA_CCR(DMA_I2S_CH) = DMA_CCR_SYNC_MCBSP1_TX | DMA_CCR_SRC_AMODE_POST_INC | DMA_CCR_AUTO_INIT | DMA_CCR_REPEAT |
+		DMA_CCR_EN;
+	IH_ITR(IH1) = ~I2S_BLOCK_LINE;
+	IH_MIR(IH1) &= ~I2S_BLOCK_LINE;
+
+	MCBSP_SPCR2(MCBSP1_BASE) = MCBSP_SPCR2_XINTM_XSYNCERR | MCBSP_SPCR2_GRST;
+	MCBSP_SPCR2(MCBSP1_BASE) |= MCBSP_SPCR2_XRST;
+	MCBSP_SPCR2(MCBSP1_BASE) |= MCBSP_SPCR2_FRST;
+	wait_for_i2s_block();
+	stopwatch_t start = stopwatch_get();
+	uint16_t status = wait_for_i2s_block();
+	uint32_t elapsed_us = stopwatch_elapsed_us(start);
+
+	IH_MIR(IH1) |= I2S_BLOCK_LINE;
+	DMA_CCR(DMA_I2S_CH) = 0;
+	MCBSP_SPCR2(MCBSP1_BASE) = 0;
+	MCBSP_PCR0(MCBSP1_BASE) = 0;
+	GPIO_DATA_OUTPUT_REG &= ~OSC_EN_BIT;
+	test_eq_u32("block end without dropped requests", DMA_CSR_BLOCK, status & (DMA_CSR_BLOCK | DMA_CSR_DROP));
+	test_check("block time within 1 %", elapsed_us * 100 >= expected_us * 99 && elapsed_us * 100 <= expected_us * 101);
+}
+
 int main(void) {
 	test_start("McBSP test");
 	mcbsp_enable_clock();
@@ -383,5 +446,6 @@ int main(void) {
 	test_interrupts();
 	test_dma_blocks();
 	test_external_clock();
+	test_i2s_block_time();
 	return test_finish();
 }
