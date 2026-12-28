@@ -163,16 +163,20 @@ static void test_siemens_settings(void) {
 }
 
 /*
- * R75 AT^SACD: in mode 3 the SX1 modem reports the USB cable on the IO connector as ^SACD: 3,15,<state>
- * (linux-on-sx1 doc/sx1.ipc.ods, real SX1 traffic).
+ * R75 AT^SACD: in mode 3 the SX1 modem reports the accessories on the IO connector as ^SACD: 3,<code>,<state>, 15 is
+ * the USB cable and 31 the headset (linux-on-sx1 doc/sx1.ipc.ods, real SX1 traffic).
  */
-static void test_usb_cable(void) {
-	test_category("USB cable");
+static void test_accessories(void) {
+	test_category("Accessories");
 	at("AT^SACD=3");
 	test_set_accessory("none");
-	test_check("unplugged", wait_for_urc("^SACD: 3,15,0\r\n"));
+	test_check("USB cable unplugged", wait_for_urc("^SACD: 3,15,0\r\n"));
+	test_set_accessory("headset-stereo");
+	test_check("headset plugged", wait_for_urc("^SACD: 3,31,1\r\n"));
+	test_check("only the headset is reported", reply_has("AT^SACD=3", "\r\n^SACD: 3,31,1\r\n") && !strstr(reply, "3,15"));
 	test_set_accessory("usb-cable");
-	test_check("plugged", wait_for_urc("^SACD: 3,15,1\r\n"));
+	test_check("headset unplugged", wait_for_urc("^SACD: 3,31,0\r\n"));
+	test_check("USB cable plugged", wait_for_urc("^SACD: 3,15,1\r\n"));
 }
 
 /*
@@ -336,7 +340,7 @@ int main(void) {
 	test_gprs();
 	test_clock();
 	test_siemens_settings();
-	test_usb_cable();
+	test_accessories();
 	test_sound();
 	test_rtc();
 	test_indications();

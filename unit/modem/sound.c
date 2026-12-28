@@ -28,9 +28,11 @@ enum sound_command {
 
 #define SOUND_GROUP_DAC				0
 #define SOUND_DEVICE_LOUDSPEAKER	0
+#define SOUND_DEVICE_HEADSET		4
 #define SOUND_RATE_44100			7
 #define SOUND_VOLUME_MIDDLE			4
 #define SOUND_VOLUME_LOUDER			5
+#define SOUND_VOLUME_MAX			9
 
 static volatile int16_t tone[TONE_FRAMES][2] __attribute__((aligned(16)));
 
@@ -105,7 +107,8 @@ static void play_tone(void) {
 
 /*
  * The runner checks the sound that the modem lets through to the speaker. The volumes come from the audio profiles of
- * the modem firmware, one code of the power supply ASIC is 1.5 dB: loudspeaker 0x90 and 0x8D, handset 0x99.
+ * the modem firmware, one code of the power supply ASIC is 1.5 dB: loudspeaker 0x90 and 0x8D, handset 0x99. The modem
+ * ignores SetAudioDevice for a headset that is not connected.
  */
 static void test_dac(void) {
 	test_category("DAC");
@@ -123,10 +126,28 @@ static void test_dac(void) {
 	tone_set_level(0);
 	sleep_ms(SILENCE_MS);
 
+	test_check("missing headset", sound_request(SOUND_SET_AUDIO_DEVICE, 1, SOUND_DEVICE_HEADSET, 0));
 	test_check("handset DacOpen", sound_request(SOUND_DAC_OPEN_DEFAULT, 2, SOUND_RATE_44100, SOUND_VOLUME_MIDDLE));
 	play_tone();
 	printf("# HOST-CMD: AUDIO_GAIN min_db=-18.5 max_db=-17.5\n");
 	test_check("last DacClose", sound_request(SOUND_DAC_CLOSE, 0, 0, 0));
+	stream_stop();
+}
+
+/* From level 4 to 9 the headset goes from 0xA2 to 0x93, 22.5 dB; the loudspeaker takes 18 dB and the handset 7.5 dB. */
+static void test_headset(void) {
+	test_category("Headset");
+	at("AT^SACD=3");
+	test_set_accessory("headset-stereo");
+	test_check("plugged", wait_for_urc("^SACD: 3,31,1\r\n"));
+	stream_start();
+	test_check("SetAudioDevice", sound_request(SOUND_SET_AUDIO_DEVICE, 1, SOUND_DEVICE_HEADSET, 0));
+	test_check("DacOpenDefault", sound_request(SOUND_DAC_OPEN_DEFAULT, 2, SOUND_RATE_44100, SOUND_VOLUME_MIDDLE));
+	play_tone();
+	test_check("VolumeUpdate", sound_request(SOUND_VOLUME_UPDATE, 1, SOUND_VOLUME_MAX, 0));
+	play_tone();
+	printf("# HOST-CMD: AUDIO_GAIN min_db=22 max_db=23\n");
+	test_check("DacClose", sound_request(SOUND_DAC_CLOSE, 0, 0, 0));
 	stream_stop();
 }
 
@@ -135,9 +156,11 @@ int main(void) {
 	uart_select_pads();
 	uart_init(UART, BAUD_RATE);
 	test_check("DLCI 0 opens", cmux_open(0));
+	test_check("AT DLCI opens", cmux_open(AT_DLCI));
 	test_check("sound DLCI opens", cmux_open(SOUND_DLCI));
 	DSP_CLKM_DSP_IDLECT2 |= DSP_CLKM_DSP_IDLECT2_EN_XORPCK;
 	DSP_CLKM_DSP_RSTCT2 |= DSP_CLKM_DSP_RSTCT2_PER_EN;
 	test_dac();
+	test_headset();
 	return test_finish();
 }
