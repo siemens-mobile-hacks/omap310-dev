@@ -259,6 +259,8 @@
 #define	MCBSP_SRGR2_FPER_SHIFT				0
 #define	MCBSP_SRGR2_FSGM					BIT(12)					 // Transmit frame-sync mode: 0 on DXR-to-XSR copy, 1 from FSG
 #define	MCBSP_SRGR2_CLKSM					BIT(13)					 // Sample rate generator input clock mode, with PCR0.SCLKME
+#define	MCBSP_SRGR2_CLKSM_CLKS				0x0
+#define	MCBSP_SRGR2_CLKSM_INTERNAL			0x2000
 #define	MCBSP_SRGR2_CLKSP					BIT(14)					 // CLKS pin polarity
 #define	MCBSP_SRGR2_CLKSP_RISING			0x0
 #define	MCBSP_SRGR2_CLKSP_FALLING			0x4000

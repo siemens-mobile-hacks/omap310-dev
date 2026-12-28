@@ -1,4 +1,5 @@
 #include <omap.h>
+#include <stopwatch.h>
 
 #include "test.h"
 
@@ -7,6 +8,24 @@
 #define SRGR2_RESET				0x2000
 /* SPRS197D Table 2-3: MCBSP3.CLKX is mode 1 of W16. */
 #define W16_MCBSP3_CLKX			1
+
+#define FRAME_CYCLES			32
+#define CLKG_FREQ				1000000
+#define TIMED_FRAMES			100
+/* A frame sync every 8 cycles interrupts a word of 16 bits. */
+#define SHORT_FRAME_CYCLES		8
+#define TIMEOUT_MS				10
+
+#define DMA_TX_CH				1
+#define DMA_RX_CH				2
+#define DMA_WORDS				16
+#define DMA_BLOCKS				3
+
+#define MCBSP3_TX_LINE			BIT(10)
+#define MCBSP3_RX_LINE			BIT(11)
+
+static uint16_t tx_block[DMA_WORDS] __attribute__((aligned(16)));
+static uint16_t rx_blocks[DMA_WORDS * DMA_BLOCKS] __attribute__((aligned(16)));
 
 /* SPRU678A section 2.5 and Table 22: DSPXOR_CK clocks McBSP3 and DSPPER_nRST holds it in reset. */
 static void mcbsp_enable_clock(void) {
@@ -66,6 +85,240 @@ static void test_clkx_gpio(void) {
 	CONFIG_FUNC_MUX_CTRL_9 = mux;
 }
 
+static bool mcbsp_wait_for_spcr1(uint16_t flag) {
+	stopwatch_t start = stopwatch_get();
+
+	while (!(MCBSP_SPCR1(MCBSP3_BASE) & flag)) {
+		if (stopwatch_elapsed_ms(start) >= TIMEOUT_MS)
+			return false;
+	}
+	return true;
+}
+
+static bool mcbsp_wait_for_spcr2(uint16_t flag) {
+	stopwatch_t start = stopwatch_get();
+
+	while (!(MCBSP_SPCR2(MCBSP3_BASE) & flag)) {
+		if (stopwatch_elapsed_ms(start) >= TIMEOUT_MS)
+			return false;
+	}
+	return true;
+}
+
+/*
+ * SPRU592E sections 3.2.3 and 7.5: with DLB = 1 the receiver takes DX, FSX and CLKX. CLKG is DSPXOR_CK (CLKIN) divided by
+ * CLKGDV + 1 and frames the port every frame_cycles periods. SPRU592E section 10.4.3: the sample rate generator starts
+ * first, then the transmitter and the receiver; FRST = 1 starts the frames.
+ */
+static void mcbsp_open_loopback(uint16_t word_length, uint16_t justification, uint32_t frame_cycles) {
+	MCBSP_SPCR1(MCBSP3_BASE) = MCBSP_SPCR1_DLB | justification;
+	MCBSP_SPCR2(MCBSP3_BASE) = 0;
+	MCBSP_PCR0(MCBSP3_BASE) = MCBSP_PCR0_FSXM_INTERNAL | MCBSP_PCR0_CLKXM_INTERNAL;
+	MCBSP_XCR1(MCBSP3_BASE) = word_length;
+	MCBSP_RCR1(MCBSP3_BASE) = word_length;
+	MCBSP_XCR2(MCBSP3_BASE) = 0;
+	MCBSP_RCR2(MCBSP3_BASE) = 0;
+	MCBSP_SRGR1(MCBSP3_BASE) = CLKIN_FREQ / CLKG_FREQ - 1;
+	MCBSP_SRGR2(MCBSP3_BASE) = MCBSP_SRGR2_CLKSM_INTERNAL | MCBSP_SRGR2_FSGM | (frame_cycles - 1);
+	MCBSP_SPCR2(MCBSP3_BASE) = MCBSP_SPCR2_GRST;
+	MCBSP_SPCR1(MCBSP3_BASE) |= MCBSP_SPCR1_RRST;
+	MCBSP_SPCR2(MCBSP3_BASE) |= MCBSP_SPCR2_XRST;
+}
+
+static void mcbsp_start_frames(void) {
+	MCBSP_SPCR2(MCBSP3_BASE) |= MCBSP_SPCR2_FRST;
+}
+
+static void mcbsp_close(void) {
+	MCBSP_SPCR2(MCBSP3_BASE) = 0;
+	MCBSP_SPCR1(MCBSP3_BASE) = 0;
+	MCBSP_PCR0(MCBSP3_BASE) = 0;
+}
+
+/* SPRU592E section 4.5 and Table 12-2 */
+static void test_transmitter_flags(void) {
+	const uint16_t flags = MCBSP_SPCR2_XRDY | MCBSP_SPCR2_XEMPTY;
+
+	test_category("Transmitter flags");
+	mcbsp_open_loopback(MCBSP_XCR1_XWDLEN1_BITS_16, MCBSP_SPCR1_RJUST_RIGHT_ZERO, FRAME_CYCLES);
+	test_eq_u32("ready and empty after XRST = 1", MCBSP_SPCR2_XRDY, MCBSP_SPCR2(MCBSP3_BASE) & flags);
+
+	MCBSP_DXR1(MCBSP3_BASE) = 0x1234;
+	test_check("XRDY after the copy to XSR", mcbsp_wait_for_spcr2(MCBSP_SPCR2_XRDY));
+	MCBSP_DXR1(MCBSP3_BASE) = 0x5678;
+	test_eq_u32("both XSR and DXR loaded", MCBSP_SPCR2_XEMPTY, MCBSP_SPCR2(MCBSP3_BASE) & flags);
+
+	mcbsp_start_frames();
+	test_check("first word received", mcbsp_wait_for_spcr1(MCBSP_SPCR1_RRDY));
+	test_eq_u32("first word", 0x1234, MCBSP_DRR1(MCBSP3_BASE));
+	test_check("second word received", mcbsp_wait_for_spcr1(MCBSP_SPCR1_RRDY));
+	test_eq_u32("second word", 0x5678, MCBSP_DRR1(MCBSP3_BASE));
+	test_eq_u32("empty after the last word", MCBSP_SPCR2_XRDY, MCBSP_SPCR2(MCBSP3_BASE) & flags);
+	test_check("a frame without new data", mcbsp_wait_for_spcr1(MCBSP_SPCR1_RRDY));
+	test_eq_u32("repeats the last word", 0x5678, MCBSP_DRR1(MCBSP3_BASE));
+	mcbsp_close();
+}
+
+/* SPRU592E Tables 7-16 and 7-17 */
+static void test_justification(void) {
+	static const struct {
+		const char *name;
+		uint16_t word_length;
+		uint16_t rjust;
+		uint32_t sent;
+		uint32_t received;
+	} CASES[] = {
+		{ "12 bits, right, zero fill", MCBSP_XCR1_XWDLEN1_BITS_12, MCBSP_SPCR1_RJUST_RIGHT_ZERO, 0xABC, 0x0ABC },
+		{ "12 bits, right, sign extend", MCBSP_XCR1_XWDLEN1_BITS_12, MCBSP_SPCR1_RJUST_RIGHT_SIGN, 0xABC, 0xFFFFFABC },
+		{ "12 bits, left, zero fill", MCBSP_XCR1_XWDLEN1_BITS_12, MCBSP_SPCR1_RJUST_LEFT_ZERO, 0xABC, 0xABC0 },
+		{ "20 bits, right, zero fill", MCBSP_XCR1_XWDLEN1_BITS_20, MCBSP_SPCR1_RJUST_RIGHT_ZERO, 0xABCDE, 0xABCDE },
+		{ "20 bits, right, sign extend", MCBSP_XCR1_XWDLEN1_BITS_20, MCBSP_SPCR1_RJUST_RIGHT_SIGN, 0xABCDE, 0xFFFABCDE },
+		{ "20 bits, left, zero fill", MCBSP_XCR1_XWDLEN1_BITS_20, MCBSP_SPCR1_RJUST_LEFT_ZERO, 0xABCDE, 0xABCDE000 },
+	};
+
+	test_category("Justification");
+	for (size_t i = 0; i < sizeof(CASES) / sizeof(CASES[0]); i++) {
+		mcbsp_open_loopback(CASES[i].word_length, CASES[i].rjust, FRAME_CYCLES);
+		MCBSP_DXR2(MCBSP3_BASE) = CASES[i].sent >> 16;
+		MCBSP_DXR1(MCBSP3_BASE) = CASES[i].sent;
+		mcbsp_start_frames();
+		mcbsp_wait_for_spcr1(MCBSP_SPCR1_RRDY);
+		uint32_t high = MCBSP_DRR2(MCBSP3_BASE);
+		test_eq_u32(CASES[i].name, CASES[i].received, (high << 16) | MCBSP_DRR1(MCBSP3_BASE));
+		mcbsp_close();
+	}
+}
+
+/* SPRU592E sections 3.2.3 and 3.3.2: the frame period is (CLKGDV + 1) x (FPER + 1) periods of the input clock. */
+static void test_frame_rate(void) {
+	test_category("Frame rate");
+	mcbsp_open_loopback(MCBSP_XCR1_XWDLEN1_BITS_16, MCBSP_SPCR1_RJUST_RIGHT_ZERO, FRAME_CYCLES);
+	mcbsp_start_frames();
+	mcbsp_wait_for_spcr1(MCBSP_SPCR1_RRDY);
+	(void) MCBSP_DRR1(MCBSP3_BASE);
+	stopwatch_t start = stopwatch_get();
+	for (int i = 0; i < TIMED_FRAMES; i++) {
+		mcbsp_wait_for_spcr1(MCBSP_SPCR1_RRDY);
+		(void) MCBSP_DRR1(MCBSP3_BASE);
+	}
+	uint32_t elapsed_us = stopwatch_elapsed_us(start);
+	uint32_t expected_us = TIMED_FRAMES * FRAME_CYCLES * (1000000 / CLKG_FREQ);
+	test_check("100 frames within 1 %", elapsed_us * 100 >= expected_us * 99 && elapsed_us * 100 <= expected_us * 101);
+	mcbsp_close();
+}
+
+/* SPRU592E section 4.2: DRR, RBR and RSR hold three words, then a new word replaces the one in RSR. */
+static void test_receiver_overrun(void) {
+	test_category("Receiver overrun");
+	mcbsp_open_loopback(MCBSP_XCR1_XWDLEN1_BITS_16, MCBSP_SPCR1_RJUST_RIGHT_ZERO, FRAME_CYCLES);
+	mcbsp_start_frames();
+	for (uint16_t word = 1; word <= 4; word++) {
+		mcbsp_wait_for_spcr2(MCBSP_SPCR2_XRDY);
+		MCBSP_DXR1(MCBSP3_BASE) = word;
+	}
+	test_check("RFULL", mcbsp_wait_for_spcr1(MCBSP_SPCR1_RFULL));
+	(void) MCBSP_DRR1(MCBSP3_BASE);
+	test_eq_u32("reading DRR1 clears RFULL", 0, MCBSP_SPCR1(MCBSP3_BASE) & MCBSP_SPCR1_RFULL);
+	test_check("the next word is ready", mcbsp_wait_for_spcr1(MCBSP_SPCR1_RRDY));
+	mcbsp_close();
+}
+
+/* SPRU592E section 4.6 and Table 12-2: a frame sync inside a word is an error unless XFIG = 1. */
+static void test_frame_sync_error(void) {
+	test_category("Unexpected frame sync");
+	mcbsp_open_loopback(MCBSP_XCR1_XWDLEN1_BITS_16, MCBSP_SPCR1_RJUST_RIGHT_ZERO, SHORT_FRAME_CYCLES);
+	mcbsp_start_frames();
+	test_check("XSYNCERR", mcbsp_wait_for_spcr2(MCBSP_SPCR2_XSYNCERR));
+	MCBSP_SPCR2(MCBSP3_BASE) &= ~MCBSP_SPCR2_XRST;
+	test_eq_u32("XRST = 0 clears it", 0, MCBSP_SPCR2(MCBSP3_BASE) & MCBSP_SPCR2_XSYNCERR);
+	mcbsp_close();
+
+	mcbsp_open_loopback(MCBSP_XCR1_XWDLEN1_BITS_16, MCBSP_SPCR1_RJUST_RIGHT_ZERO, SHORT_FRAME_CYCLES);
+	MCBSP_XCR2(MCBSP3_BASE) = MCBSP_XCR2_XFIG;
+	MCBSP_RCR2(MCBSP3_BASE) = MCBSP_RCR2_RFIG;
+	MCBSP_DXR1(MCBSP3_BASE) = 0xA5C3;
+	mcbsp_start_frames();
+	test_check("word received with XFIG = 1", mcbsp_wait_for_spcr1(MCBSP_SPCR1_RRDY));
+	test_eq_u32("word", 0xA5C3, MCBSP_DRR1(MCBSP3_BASE));
+	test_eq_u32("no XSYNCERR", 0, MCBSP_SPCR2(MCBSP3_BASE) & MCBSP_SPCR2_XSYNCERR);
+	mcbsp_close();
+}
+
+/* SPRU592E Tables 12-1 and 12-2: XINTM and RINTM select the events of the transmit and receive interrupts. */
+static void test_interrupts(void) {
+	const uint32_t lines = MCBSP3_TX_LINE | MCBSP3_RX_LINE;
+
+	test_category("Interrupts");
+	mcbsp_open_loopback(MCBSP_XCR1_XWDLEN1_BITS_16, MCBSP_SPCR1_RJUST_RIGHT_ZERO, FRAME_CYCLES);
+	MCBSP_SPCR2(MCBSP3_BASE) |= MCBSP_SPCR2_XINTM_XSYNCERR;
+	IH_ITR(IH2) = ~lines;
+	mcbsp_start_frames();
+	test_check("RRDY requests the receive interrupt", test_wait_for_flag(&IH_ITR(IH2), MCBSP3_RX_LINE, TIMEOUT_MS));
+	test_eq_u32("no transmit interrupt without XSYNCERR", 0, IH_ITR(IH2) & MCBSP3_TX_LINE);
+
+	MCBSP_SPCR2(MCBSP3_BASE) &= ~MCBSP_SPCR2_XINTM;
+	IH_ITR(IH2) = ~lines;
+	MCBSP_DXR1(MCBSP3_BASE) = 0x1234;
+	test_check("XRDY requests the transmit interrupt", test_wait_for_flag(&IH_ITR(IH2), MCBSP3_TX_LINE, TIMEOUT_MS));
+	mcbsp_close();
+	IH_ITR(IH2) = ~lines;
+}
+
+/*
+ * SPRU674 Table 9 and section 3.1.5: each McBSP request moves one element, and a channel with AUTO_INIT and REPEAT
+ * starts its block again without a gap.
+ */
+static void test_dma_blocks(void) {
+	uint32_t tx_block_addr = (uint32_t) tx_block;
+	uint32_t rx_blocks_addr = (uint32_t) rx_blocks;
+	uint32_t dxr1_addr = (uint32_t) &MCBSP_DXR1(MCBSP3_BASE);
+	uint32_t drr1_addr = (uint32_t) &MCBSP_DRR1(MCBSP3_BASE);
+
+	test_category("DMA blocks");
+	for (int i = 0; i < DMA_WORDS; i++)
+		tx_block[i] = 0x1111 * i + 1;
+	mcbsp_open_loopback(MCBSP_XCR1_XWDLEN1_BITS_16, MCBSP_SPCR1_RJUST_RIGHT_ZERO, FRAME_CYCLES);
+	MCBSP_SPCR2(MCBSP3_BASE) &= ~MCBSP_SPCR2_XRST;
+
+	DMA_CSDP(DMA_TX_CH) = DMA_CSDP_DATA_TYPE_S16 | DMA_CSDP_SRC_EMIFF | DMA_CSDP_DST_TIPB_MPUI;
+	DMA_CSSA_L(DMA_TX_CH) = tx_block_addr;
+	DMA_CSSA_U(DMA_TX_CH) = tx_block_addr >> 16;
+	DMA_CDSA_L(DMA_TX_CH) = dxr1_addr;
+	DMA_CDSA_U(DMA_TX_CH) = dxr1_addr >> 16;
+	DMA_CEN(DMA_TX_CH) = DMA_WORDS;
+	DMA_CFN(DMA_TX_CH) = 1;
+	DMA_CICR(DMA_TX_CH) = DMA_CICR_DROP_IE;
+	DMA_CCR(DMA_TX_CH) = DMA_CCR_SYNC_MCBSP3_TX | DMA_CCR_SRC_AMODE_POST_INC | DMA_CCR_AUTO_INIT | DMA_CCR_REPEAT |
+		DMA_CCR_EN;
+
+	DMA_CSDP(DMA_RX_CH) = DMA_CSDP_DATA_TYPE_S16 | DMA_CSDP_SRC_TIPB_MPUI | DMA_CSDP_DST_EMIFF;
+	DMA_CSSA_L(DMA_RX_CH) = drr1_addr;
+	DMA_CSSA_U(DMA_RX_CH) = drr1_addr >> 16;
+	DMA_CDSA_L(DMA_RX_CH) = rx_blocks_addr;
+	DMA_CDSA_U(DMA_RX_CH) = rx_blocks_addr >> 16;
+	DMA_CEN(DMA_RX_CH) = DMA_WORDS;
+	DMA_CFN(DMA_RX_CH) = DMA_BLOCKS;
+	DMA_CICR(DMA_RX_CH) = DMA_CICR_DROP_IE | DMA_CICR_BLOCK_IE;
+	DMA_CCR(DMA_RX_CH) = DMA_CCR_SYNC_MCBSP3_RX | DMA_CCR_DST_AMODE_POST_INC | DMA_CCR_EN;
+
+	MCBSP_SPCR2(MCBSP3_BASE) |= MCBSP_SPCR2_XRST;
+	mcbsp_start_frames();
+	stopwatch_t start = stopwatch_get();
+	while ((DMA_CCR(DMA_RX_CH) & DMA_CCR_EN) && stopwatch_elapsed_ms(start) < TIMEOUT_MS);
+	test_eq_u32("receive block without dropped requests", DMA_CSR_BLOCK,
+		DMA_CSR(DMA_RX_CH) & (DMA_CSR_BLOCK | DMA_CSR_DROP));
+	test_eq_u32("no dropped transmit requests", 0, DMA_CSR(DMA_TX_CH) & DMA_CSR_DROP);
+	DMA_CCR(DMA_TX_CH) = 0;
+	mcbsp_close();
+
+	bool is_repeated = true;
+	for (int i = 0; i < DMA_WORDS * DMA_BLOCKS; i++) {
+		if (rx_blocks[i] != tx_block[i % DMA_WORDS])
+			is_repeated = false;
+	}
+	test_check("the block repeats without a gap", is_repeated);
+}
+
 int main(void) {
 	test_start("McBSP test");
 	mcbsp_enable_clock();
@@ -73,5 +326,12 @@ int main(void) {
 	test_reset_values();
 	test_peripheral_reset();
 	test_clkx_gpio();
+	test_transmitter_flags();
+	test_justification();
+	test_frame_rate();
+	test_receiver_overrun();
+	test_frame_sync_error();
+	test_interrupts();
+	test_dma_blocks();
 	return test_finish();
 }
