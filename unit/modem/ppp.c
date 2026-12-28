@@ -24,6 +24,8 @@ static const uint8_t PING_TARGET[4] = { 172, 16, 32, 1 };
 #define CMUX_N1					31
 
 #define PPP_FRAME_MAX			256
+/* The S12 escape guard time of 1 s, with a margin. */
+#define ESCAPE_GUARD_MS			1500
 #define PPP_HEADER_SIZE			4
 #define PPP_OPTION_HEADER_SIZE	2
 
@@ -52,6 +54,7 @@ enum pap_code {
 
 /* RFC 1661 section 6. */
 enum lcp_option {
+	LCP_MRU = 1,
 	LCP_ACCM = 2,
 	LCP_AUTHENTICATION = 3,
 	LCP_MAGIC = 5,
@@ -71,7 +74,11 @@ enum ipcp_option {
 #define ICMP_ECHO_REPLY			0
 #define ICMP_HEADER_SIZE		8
 #define PING_IDENTIFIER			0x5831
-#define PING_PAYLOAD			"SX1 ping"
+#define PING_SHORT_PAYLOAD		8
+#define PING_LONG_PAYLOAD		100
+/* RFC 1661 section 6.1: the MRU the TE asks for in one test, below the 128 octets of a long echo. */
+#define TE_MRU					64
+#define LCP_MRU_OPTION_SIZE		(PPP_OPTION_HEADER_SIZE + 2)
 
 struct ppp_packet {
 	uint16_t protocol;
@@ -210,16 +217,22 @@ static bool has_option(const struct ppp_packet *packet, const uint8_t *expected,
 	return false;
 }
 
-/* RFC 1661 section 4: both ends acknowledge each other's Configure-Request; the modem asks for PAP. */
-static bool lcp_open(void) {
-	static const uint8_t request[] = { LCP_ACCM, 6, 0, 0, 0, 0, LCP_MAGIC, 6, 0x12, 0x34, 0x56, 0x78 };
+/*
+ * RFC 1661 section 4: both ends acknowledge each other's Configure-Request; the modem asks for PAP. A nonzero mru
+ * goes in the request.
+ */
+static bool lcp_open(uint16_t mru) {
+	static const uint8_t options[] = { LCP_ACCM, 6, 0, 0, 0, 0, LCP_MAGIC, 6, 0x12, 0x34, 0x56, 0x78 };
 	static const uint8_t pap[] = { LCP_AUTHENTICATION, 4, PPP_PAP >> 8, PPP_PAP & 0xFF };
+	uint8_t request[LCP_MRU_OPTION_SIZE + sizeof(options)] = { LCP_MRU, LCP_MRU_OPTION_SIZE, mru >> 8, mru & 0xFF };
+	uint32_t offset = mru ? LCP_MRU_OPTION_SIZE : 0;
 	struct ppp_packet packet;
 	bool is_acked = false;
 	bool is_peer_acked = false;
 	bool has_pap = false;
 
-	ppp_send_control(PPP_LCP, PPP_CONFIGURE_REQUEST, 1, request, sizeof(request));
+	memcpy(&request[offset], options, sizeof(options));
+	ppp_send_control(PPP_LCP, PPP_CONFIGURE_REQUEST, 1, request, offset + sizeof(options));
 	while (!is_acked || !is_peer_acked) {
 		if (!ppp_receive(&packet, REPLY_TIMEOUT_MS) || packet.protocol != PPP_LCP)
 			return false;
@@ -309,12 +322,13 @@ static uint16_t ip_checksum(const uint8_t *data, uint32_t size) {
 	return ~sum;
 }
 
-static void ping_send(uint16_t sequence) {
-	uint8_t packet[IP_HEADER_SIZE + ICMP_HEADER_SIZE + sizeof(PING_PAYLOAD) - 1] = { 0x45 };
+static void ping_send(uint16_t sequence, uint32_t payload_size) {
+	uint8_t packet[IP_HEADER_SIZE + ICMP_HEADER_SIZE + PING_LONG_PAYLOAD] = { 0x45 };
 	uint8_t *icmp = &packet[IP_HEADER_SIZE];
+	uint32_t size = IP_HEADER_SIZE + ICMP_HEADER_SIZE + payload_size;
 
-	packet[2] = sizeof(packet) >> 8;
-	packet[3] = sizeof(packet) & 0xFF;
+	packet[2] = size >> 8;
+	packet[3] = size & 0xFF;
 	packet[8] = IP_TTL;
 	packet[9] = IP_PROTOCOL_ICMP;
 	memcpy(&packet[12], address, 4);
@@ -327,11 +341,12 @@ static void ping_send(uint16_t sequence) {
 	icmp[5] = PING_IDENTIFIER & 0xFF;
 	icmp[6] = sequence >> 8;
 	icmp[7] = sequence & 0xFF;
-	memcpy(&icmp[ICMP_HEADER_SIZE], PING_PAYLOAD, sizeof(PING_PAYLOAD) - 1);
-	checksum = ip_checksum(icmp, sizeof(packet) - IP_HEADER_SIZE);
+	for (uint32_t i = 0; i < payload_size; i++)
+		icmp[ICMP_HEADER_SIZE + i] = 'a' + i % 26;
+	checksum = ip_checksum(icmp, size - IP_HEADER_SIZE);
 	icmp[2] = checksum >> 8;
 	icmp[3] = checksum & 0xFF;
-	ppp_send(PPP_IP, packet, sizeof(packet));
+	ppp_send(PPP_IP, packet, size);
 }
 
 static bool is_echo_reply(const struct ppp_packet *packet, uint16_t sequence) {
@@ -344,11 +359,11 @@ static bool is_echo_reply(const struct ppp_packet *packet, uint16_t sequence) {
 }
 
 /* RFC 792: the target answers an ICMP echo request that went through SNDCP, LLC and RLC/MAC. */
-static bool ping(void) {
+static bool ping(uint32_t payload_size) {
 	struct ppp_packet packet;
 
 	for (uint16_t sequence = 1; sequence <= PING_ATTEMPTS; sequence++) {
-		ping_send(sequence);
+		ping_send(sequence, payload_size);
 		stopwatch_t start = stopwatch_get();
 		while (stopwatch_elapsed_ms(start) < 2 * REPLY_TIMEOUT_MS) {
 			if (ppp_receive(&packet, REPLY_TIMEOUT_MS) && is_echo_reply(&packet, sequence))
@@ -370,20 +385,143 @@ static bool lcp_terminate(void) {
 	return false;
 }
 
+/* Dials and opens the link up to an address from IPCP; a nonzero mru is the MRU the TE asks for. */
+static void ppp_connect(const char *dial, uint16_t mru) {
+	test_check("dial connects", strstr(at_wait(dial, PPP_TIMEOUT_MS), "\r\nCONNECT\r\n") != NULL);
+	test_check("LCP opens with PAP", lcp_open(mru));
+	test_check("PAP accepted", pap_login());
+	test_check("IPCP gives an address", ipcp_open());
+}
+
 /*
  * 3GPP TS 27.007 section 10.2.1.1: D*99***<cid># runs PPP over the context, ITU-T V.250 5.7.1 result codes. The end
  * of the link deactivates the context, and a second call activates it again.
  */
 static void test_ppp(const char *dial) {
-	test_check("dial connects", strstr(at_wait(dial, PPP_TIMEOUT_MS), "\r\nCONNECT\r\n") != NULL);
-	test_check("LCP opens with PAP", lcp_open());
-	test_check("PAP accepted", pap_login());
-	test_check("IPCP gives an address", ipcp_open());
-	test_check("ping answered", ping());
+	ppp_connect(dial, 0);
+	test_check("ping answered", ping(PING_SHORT_PAYLOAD));
 	test_check("link terminated", lcp_terminate());
 	reply_size = 0;
 	test_check("NO CARRIER", receive_reply(false) && strstr(reply, "\r\nNO CARRIER\r\n"));
 	test_check("context deactivated", wait_for_reply("AT+CGACT?", "+CGACT: 1,0", PPP_TIMEOUT_MS));
+}
+
+/* RFC 1661 section 6.1: the modem sends the TE no packet longer than the MRU the TE asked for. */
+static void test_mru(void) {
+	test_category("MRU of the TE");
+	ppp_connect("ATD*99***1#", TE_MRU);
+	test_check("long echo held back", !ping(PING_LONG_PAYLOAD));
+	test_check("short echo passes", ping(PING_SHORT_PAYLOAD));
+	test_check("link terminated", lcp_terminate());
+	reply_size = 0;
+	test_check("NO CARRIER", receive_reply(false) && strstr(reply, "\r\nNO CARRIER\r\n"));
+	test_check("context deactivated", wait_for_reply("AT+CGACT?", "+CGACT: 1,0", PPP_TIMEOUT_MS));
+}
+
+static bool wait_for_frame(uint8_t expected_dlci, uint8_t expected_control) {
+	uint8_t info[CMUX_INFO_MAX];
+	uint8_t dlci, control;
+	uint32_t size;
+
+	while (cmux_receive(&dlci, &control, info, &size)) {
+		if (dlci == expected_dlci && control == expected_control)
+			return true;
+	}
+	return false;
+}
+
+/* 3GPP TS 27.010 section 5.8.2: closing the DLC of the call ends the call, and the context goes with it. */
+static void test_channel_close(void) {
+	test_category("DLC closed during the call");
+	ppp_connect("ATD*99***1#", 0);
+	cmux_send(AT_DLCI, CMUX_DISC | CMUX_PF, NULL, 0);
+	test_check("DLC closes", wait_for_frame(AT_DLCI, CMUX_UA));
+	test_check("DLC opens again", cmux_open(AT_DLCI));
+	test_check("commands on the DLC", reply_has("ATE0", "\r\nOK\r\n"));
+	test_check("context deactivated", wait_for_reply("AT+CGACT?", "+CGACT: 1,0", PPP_TIMEOUT_MS));
+}
+
+/*
+ * 3GPP TS 27.010 section 5.4.6.3.7 and ITU-T V.250 section 6.2.9 (&D2): RTC off on the DLC of the call clears the
+ * call with NO CARRIER.
+ */
+static void test_dtr_drop(void) {
+	static const uint8_t rtc_off[] = {
+		CMUX_MSC | CMUX_CR | CMUX_EA, (2 << 1) | CMUX_EA, (AT_DLCI << 2) | CMUX_CR | CMUX_EA, CMUX_EA
+	};
+	static const uint8_t rtc_on[] = {
+		CMUX_MSC | CMUX_CR | CMUX_EA, (2 << 1) | CMUX_EA, (AT_DLCI << 2) | CMUX_CR | CMUX_EA, CMUX_MSC_RTC | CMUX_EA
+	};
+
+	test_category("DTR dropped during the call");
+	ppp_connect("ATD*99***1#", 0);
+	reply_size = 0;
+	cmux_send(0, CMUX_UIH, rtc_off, sizeof(rtc_off));
+	test_check("NO CARRIER", receive_reply(false) && strstr(reply, "\r\nNO CARRIER\r\n"));
+	cmux_send(0, CMUX_UIH, rtc_on, sizeof(rtc_on));
+	test_check("context deactivated", wait_for_reply("AT+CGACT?", "+CGACT: 1,0", PPP_TIMEOUT_MS));
+}
+
+static void plain_send(const char *text) {
+	reply_size = 0;
+	reply[0] = '\0';
+	uart_write(UART, text, strlen(text));
+}
+
+/* Collects the plain channel until it holds the expected text, for at most timeout_ms. */
+static bool plain_wait(const char *expected, uint32_t timeout_ms) {
+	stopwatch_t start = stopwatch_get();
+
+	while (stopwatch_elapsed_ms(start) < timeout_ms) {
+		if (!uart_has_rx_data(UART))
+			continue;
+		uint8_t byte = UART_RHR(UART);
+		if (byte == '\0' || reply_size + 1 >= REPLY_MAX)
+			continue;
+		reply[reply_size++] = byte;
+		reply[reply_size] = '\0';
+		if (strstr(reply, expected))
+			return true;
+	}
+	return false;
+}
+
+static void wait_ms(uint32_t ms) {
+	stopwatch_t start = stopwatch_get();
+
+	while (stopwatch_elapsed_ms(start) < ms)
+		continue;
+}
+
+/* The Hayes escape: +++ between guard times of silence. */
+static bool plain_escape(void) {
+	wait_ms(ESCAPE_GUARD_MS);
+	plain_send("+++");
+	return plain_wait("\r\nOK\r\n", 2 * ESCAPE_GUARD_MS);
+}
+
+/*
+ * ITU-T V.250 sections 3.1.2, 6.3.6 and 6.3.7: without the multiplexer the escape enters the online command state,
+ * O returns to the call and H clears it.
+ */
+static void test_escape(void) {
+	static const uint8_t close_down[] = { CMUX_CLD | CMUX_CR | CMUX_EA, CMUX_EA };
+
+	test_category("Escape without the multiplexer");
+	cmux_send(0, CMUX_UIH, close_down, sizeof(close_down));
+	test_check("multiplexer closes", wait_for_frame(0, CMUX_UIH));
+	plain_send("AT\r");
+	test_check("plain commands", plain_wait("\r\nOK\r\n", REPLY_TIMEOUT_MS));
+	plain_send("ATD*99***1#\r");
+	test_check("dial connects", plain_wait("\r\nCONNECT\r\n", PPP_TIMEOUT_MS));
+	test_check("escape", plain_escape());
+	plain_send("ATO\r");
+	test_check("back online", plain_wait("\r\nCONNECT\r\n", REPLY_TIMEOUT_MS));
+	test_check("escape again", plain_escape());
+	plain_send("ATH\r");
+	test_check("hang up", plain_wait("\r\nOK\r\n", REPLY_TIMEOUT_MS));
+	plain_send("ATO\r");
+	test_check("no call left", plain_wait("\r\nNO CARRIER\r\n", REPLY_TIMEOUT_MS));
 }
 
 int main(void) {
@@ -401,5 +539,9 @@ int main(void) {
 	test_ppp("ATD*99***1#");
 	test_category("PPP again");
 	test_ppp("AT+CGDATA=\"PPP\",1");
+	test_mru();
+	test_channel_close();
+	test_dtr_drop();
+	test_escape();
 	return test_finish();
 }

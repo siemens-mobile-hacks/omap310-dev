@@ -99,6 +99,25 @@ static void test_sms_to_self(void) {
 	test_check("delivered", is_delivered);
 }
 
+/*
+ * 3GPP TS 27.005 sections 3.1, 3.3.3, 3.4.1 and 3.5.1: in text mode with +CSDH=1 a routed message shows the header
+ * fields, ending with the service centre of international type and the length, then the text.
+ */
+static void test_routed_text(void) {
+	test_category("+CMT in text mode");
+	test_check("text mode", reply_has("AT+CMGF=1", "\r\nOK\r\n"));
+	test_check("header fields", reply_has("AT+CSDH=1", "\r\nOK\r\n"));
+	test_check("routed", reply_has("AT+CNMI=2,2", "\r\nOK\r\n"));
+	at_send("AT+CMGS=\"123456789\"");
+	cmux_send(AT_DLCI, CMUX_UIH, "\r", 1);
+	test_check("prompt", receive_reply(true));
+	at_send("Hello");
+	cmux_send(AT_DLCI, CMUX_UIH, (const char[]) { CTRL_Z }, 1);
+	test_check("sent", receive_final_reply(NETWORK_TIMEOUT_MS) && strstr(reply, "+CMGS: ") != NULL);
+	test_check("delivered with the header", wait_for_reply("AT", "+CMT: \"123456789\",,\"", NETWORK_TIMEOUT_MS) &&
+		strstr(reply, ",145,5\r\nHello") != NULL);
+}
+
 int main(void) {
 	test_start("GSM modem network test");
 	uart_select_pads();
@@ -110,5 +129,6 @@ int main(void) {
 	test_registration();
 	test_attach();
 	test_sms_to_self();
+	test_routed_text();
 	return test_finish();
 }

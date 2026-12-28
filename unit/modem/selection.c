@@ -33,6 +33,12 @@ static void test_manual_rejected(void) {
 	test_check("forbidden on the SIM",
 		wait_for_reply("AT+CRSM=176,28539,0,0,12", "\"FFFFFFFFFFFFFFFFFF00F120\"", SELECTION_TIMEOUT_MS));
 	test_check("listed as forbidden", strstr(at_wait("AT+COPS=?", SELECTION_TIMEOUT_MS), "(3,\"00102\"") != NULL);
+	test_check("UCS2 character set", reply_has("AT+CSCS=\"UCS2\"", "\r\nOK\r\n"));
+	test_check("name in UCS2",
+		strstr(at_wait("AT+COPS=?", SELECTION_TIMEOUT_MS), "(3,\"00300030003100300032\"") != NULL);
+	test_check("GSM character set", reply_has("AT+CSCS=\"GSM\"", "\r\nOK\r\n"));
+	test_check("PLMN not allowed in EF LOCI",
+		reply_has("AT+CRSM=176,28542,0,0,11", "\"FFFFFFFFFFFFFFFFFF0002\""));
 	test_check("missing PLMN",
 		strstr(at_wait("AT+COPS=1,2,\"00199\"", SELECTION_TIMEOUT_MS), "+CME ERROR: 30") != NULL);
 }
@@ -43,6 +49,18 @@ static void test_automatic(void) {
 	test_check("selected", reply_has("AT+COPS=0", "\r\nOK\r\n"));
 	test_check("registered at home", wait_for_reply("AT+CREG?", "+CREG: 0,1", SELECTION_TIMEOUT_MS));
 	test_check("home operator", reply_has("AT+COPS=3,2;+COPS?", "+COPS: 0,2,\"00101\""));
+}
+
+/*
+ * 3GPP TS 27.007 section 7.3: a selection by hand while the radio comes back after +COPS=2 waits for the search the
+ * start makes.
+ */
+static void test_selection_at_start(void) {
+	test_category("Selection while the radio starts");
+	test_check("deregistered", reply_has("AT+COPS=2", "\r\nOK\r\n"));
+	test_check("selected", strstr(at_wait("AT+COPS=1,2,\"00101\"", SELECTION_TIMEOUT_MS), "\r\nOK\r\n") != NULL);
+	test_check("registered at home", wait_for_reply("AT+CREG?", "+CREG: 0,1", SELECTION_TIMEOUT_MS));
+	test_check("automatic again", reply_has("AT+COPS=0", "\r\nOK\r\n"));
 }
 
 int main(void) {
@@ -57,5 +75,6 @@ int main(void) {
 	test_list();
 	test_manual_rejected();
 	test_automatic();
+	test_selection_at_start();
 	return test_finish();
 }

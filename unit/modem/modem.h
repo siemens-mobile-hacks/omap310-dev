@@ -35,8 +35,17 @@
 enum cmux_frame_type {
 	CMUX_SABM = 0x2F,
 	CMUX_UA = 0x63,
+	CMUX_DISC = 0x43,
 	CMUX_UIH = 0xEF,
 };
+
+/* 3GPP TS 27.010 sections 5.4.6.3.3 and 5.4.6.3.7: control channel messages and the RTC bit of the V.24 signals. */
+enum cmux_control_type {
+	CMUX_CLD = 0xC0,
+	CMUX_MSC = 0xE0,
+};
+
+#define CMUX_MSC_RTC			0x04
 
 /* 3GPP TS 27.005 section 3.5.1: CTRL-Z ends the PDU after the prompt. */
 #define CTRL_Z					0x1A
