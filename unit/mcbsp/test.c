@@ -16,6 +16,11 @@
 #define SHORT_FRAME_CYCLES		8
 #define TIMEOUT_MS				10
 
+/* SX1 MMI diagram sheet 3: GPIO2 (OSC_EN) enables the oscillator Z3000 (SG-310, 18.359 MHz) on MCBSP1.CLKS. */
+#define OSC_EN_BIT				BIT(2)
+#define OSC_FREQ				18359000
+#define OSC_CLKGDV				12
+
 #define DMA_TX_CH				1
 #define DMA_RX_CH				2
 #define DMA_WORDS				16
@@ -106,9 +111,9 @@ static bool mcbsp_wait_for_spcr2(uint16_t flag) {
 }
 
 /*
- * SPRU592E sections 3.2.3 and 7.5: with DLB = 1 the receiver takes DX, FSX and CLKX. CLKG is DSPXOR_CK (CLKIN) divided by
- * CLKGDV + 1 and frames the port every frame_cycles periods. SPRU592E section 10.4.3: the sample rate generator starts
- * first, then the transmitter and the receiver; FRST = 1 starts the frames.
+ * SPRU592E sections 3.2.3 and 7.5: with DLB = 1 the receiver takes DX, FSX and CLKX. CLKG is DSPXOR_CK (CLKIN)
+ * divided by CLKGDV + 1 and frames the port every frame_cycles periods. SPRU592E section 10.4.3: the sample rate
+ * generator starts first, then the transmitter and the receiver; FRST = 1 starts the frames.
  */
 static void mcbsp_open_loopback(uint16_t word_length, uint16_t justification, uint32_t frame_cycles) {
 	MCBSP_SPCR1(MCBSP3_BASE) = MCBSP_SPCR1_DLB | justification;
@@ -319,6 +324,50 @@ static void test_dma_blocks(void) {
 	test_check("the block repeats without a gap", is_repeated);
 }
 
+/* SPRU592E Table 3-2: SCLKME = 0 and CLKSM = 0 select the CLKS pin as the input clock of the generator. */
+static void test_external_clock(void) {
+	test_category("External CLKS");
+	GPIO_DATA_OUTPUT_REG &= ~OSC_EN_BIT;
+	GPIO_DIRECTION_CONTROL_REG &= ~OSC_EN_BIT;
+	MCBSP_SPCR1(MCBSP1_BASE) = MCBSP_SPCR1_DLB;
+	MCBSP_SPCR2(MCBSP1_BASE) = 0;
+	MCBSP_PCR0(MCBSP1_BASE) = MCBSP_PCR0_FSXM_INTERNAL | MCBSP_PCR0_CLKXM_INTERNAL;
+	MCBSP_XCR1(MCBSP1_BASE) = MCBSP_XCR1_XWDLEN1_BITS_16;
+	MCBSP_RCR1(MCBSP1_BASE) = MCBSP_RCR1_RWDLEN1_BITS_16;
+	MCBSP_XCR2(MCBSP1_BASE) = 0;
+	MCBSP_RCR2(MCBSP1_BASE) = 0;
+	MCBSP_SRGR1(MCBSP1_BASE) = OSC_CLKGDV;
+	MCBSP_SRGR2(MCBSP1_BASE) = MCBSP_SRGR2_CLKSM_CLKS | MCBSP_SRGR2_FSGM | (FRAME_CYCLES - 1);
+	MCBSP_SPCR2(MCBSP1_BASE) = MCBSP_SPCR2_GRST;
+	MCBSP_SPCR1(MCBSP1_BASE) |= MCBSP_SPCR1_RRST;
+	MCBSP_SPCR2(MCBSP1_BASE) |= MCBSP_SPCR2_XRST | MCBSP_SPCR2_FRST;
+
+	stopwatch_t start = stopwatch_get();
+	while (stopwatch_elapsed_ms(start) < 1);
+	test_eq_u32("no frames without the clock", 0, MCBSP_SPCR1(MCBSP1_BASE) & MCBSP_SPCR1_RRDY);
+
+	GPIO_DATA_OUTPUT_REG |= OSC_EN_BIT;
+	int frames = 0;
+	start = stopwatch_get();
+	while (frames <= TIMED_FRAMES && stopwatch_elapsed_ms(start) < TIMEOUT_MS) {
+		if (!(MCBSP_SPCR1(MCBSP1_BASE) & MCBSP_SPCR1_RRDY))
+			continue;
+		(void) MCBSP_DRR1(MCBSP1_BASE);
+		if (frames == 0)
+			start = stopwatch_get();
+		frames++;
+	}
+	uint32_t elapsed_us = stopwatch_elapsed_us(start);
+	uint32_t expected_us = TIMED_FRAMES * FRAME_CYCLES * (OSC_CLKGDV + 1) * 1000 / (OSC_FREQ / 1000);
+	test_eq_u32("frames with the clock", TIMED_FRAMES + 1, frames);
+	test_check("frame rate within 1 %", elapsed_us * 100 >= expected_us * 99 && elapsed_us * 100 <= expected_us * 101);
+
+	MCBSP_SPCR2(MCBSP1_BASE) = 0;
+	MCBSP_SPCR1(MCBSP1_BASE) = 0;
+	MCBSP_PCR0(MCBSP1_BASE) = 0;
+	GPIO_DATA_OUTPUT_REG &= ~OSC_EN_BIT;
+}
+
 int main(void) {
 	test_start("McBSP test");
 	mcbsp_enable_clock();
@@ -333,5 +382,6 @@ int main(void) {
 	test_frame_sync_error();
 	test_interrupts();
 	test_dma_blocks();
+	test_external_clock();
 	return test_finish();
 }
