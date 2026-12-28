@@ -12,6 +12,7 @@
  */
 #define SUBMIT_PDU				"0011000B919421436587F90000AA05C8329BFD06"
 #define SUBMIT_TPDU_LENGTH		19
+#define REGISTRATION_TIMEOUT_MS	30000
 
 /* 3GPP TS 27.010 sections 5.4.1 and 5.4.3: the TE opens the control channel and then DLCI 1. */
 static void test_multiplexer(void) {
@@ -107,7 +108,7 @@ static void test_siemens(void) {
 
 /*
  * 3GPP TS 27.007 sections 6.7, 7.11, 7.13 and 7.15: the bearer is a TA setting; call actions need a call or the
- * network.
+ * network. The built-in cell refuses the MM connection of a USSD string, which ends with <m> 4.
  */
 static void test_call_control(void) {
 	test_category("Call control");
@@ -117,7 +118,9 @@ static void test_call_control(void) {
 	test_check("forwarding needs the network", reply_has("AT+CCFC=0,2", "+CME ERROR: no network service\r\n"));
 	at("AT+CUSD=1");
 	test_check("USSD reporting read", reply_has("AT+CUSD?", "+CUSD: 1\r\n"));
-	test_check("USSD needs the network", reply_has("AT+CUSD=1,\"*100#\"", "+CME ERROR: no network service\r\n"));
+	test_check("registered", wait_for_reply("AT+CREG?", "+CREG: 0,1", REGISTRATION_TIMEOUT_MS));
+	test_check("USSD sent", reply_has("AT+CUSD=1,\"*100#\"", "\r\nOK\r\n"));
+	test_check("USSD refused by the cell", wait_for_urc("+CUSD: 4"));
 }
 
 /*

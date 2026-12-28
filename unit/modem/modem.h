@@ -31,6 +31,8 @@
 #define CMUX_CR					0x02
 #define CMUX_PF					0x10
 #define CMUX_INFO_MAX			127
+/* 3GPP TS 27.010 section 5.7.2: the default N1 of the basic option. */
+#define CMUX_N1					31
 
 enum cmux_frame_type {
 	CMUX_SABM = 0x2F,

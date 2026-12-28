@@ -20,8 +20,6 @@ static const uint8_t PING_TARGET[4] = { 172, 16, 32, 1 };
 #define HDLC_FCS_POLYNOMIAL		0x8408
 #define HDLC_FCS_INIT			0xFFFF
 #define HDLC_FCS_GOOD			0xF0B8
-/* 3GPP TS 27.010 section 5.7.2: the default N1 of the basic option. */
-#define CMUX_N1					31
 
 #define PPP_FRAME_MAX			256
 /* The S12 escape guard time of 1 s, with a margin. */
