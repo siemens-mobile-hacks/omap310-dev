@@ -69,6 +69,24 @@ static void test_phonebook(void) {
 	test_check("deleted", reply_has("AT+CPBR=1", "\r\nOK\r\n") && !strstr(reply, "+CPBR:"));
 }
 
+/* Siemens R75 AT^SPBS and AT^SBLK: +CPBS does not select the black list; AT^SBLK clears it and no other book. */
+static void test_siemens_phonebook(void) {
+	test_category("Siemens phonebook");
+	test_check("ME selected", reply_has("AT^SPBS=\"ME\"", "\r\nOK\r\n"));
+	at("AT+CPBW=1,\"111\",129,\"Phone\"");
+	test_check("not a book of +CPBS", reply_has("AT+CPBS=\"BL\"", "+CME ERROR: "));
+	test_check("black list selected", reply_has("AT^SPBS=\"BL\"", "\r\nOK\r\n"));
+	at("AT+CPBW=1,\"222\",129,\"Black\"");
+	test_check("black list read", reply_has("AT+CPBR=1", "+CPBR: 1,\"222\",129,\"Black\"\r\n"));
+	test_check("one used", reply_has("AT^SPBS?", "^SPBS: \"BL\",1,"));
+	at("AT^SBLK");
+	test_check("black list cleared", reply_has("AT^SPBS?", "^SPBS: \"BL\",0,"));
+	at("AT^SPBS=\"ME\"");
+	test_check("ME kept", reply_has("AT+CPBR=1", "+CPBR: 1,\"111\",129,\"Phone\"\r\n"));
+	at("AT+CPBW=1");
+	at("AT^SPBS=\"SM\"");
+}
+
 /*
  * 3GPP TS 27.005 sections 4.2 and 4.4: a PDU written after the prompt comes back unchanged. The built-in network
  * refuses the CM service request of +CMSS, which fails with RP cause 41 (3GPP TS 24.011 section 8.2.5.4).
@@ -125,13 +143,17 @@ static void test_call_control(void) {
 
 /*
  * 3GPP TS 27.007 sections 10.1.1, 10.1.4, 10.1.9, 10.1.10 and 10.1.20, R75 AT^SGDCONT: a context defined by +CGDCONT
- * is one of the Siemens contexts; attaching reports the GPRS registration, and the cell of the emulator activates it.
+ * is one of the Siemens contexts, which have no compression; attaching reports the GPRS registration, and the cell of
+ * the emulator activates it.
  */
 static void test_gprs(void) {
 	test_category("GPRS");
 	at("AT+CGDCONT=1,\"IP\",\"internet\"");
 	test_check("read", reply_has("AT+CGDCONT?", "+CGDCONT: 1,\"IP\",\"internet\",\"\",0,0\r\n"));
 	test_check("Siemens view", reply_has("AT^SGDCONT?", "^SGDCONT: 1,\"IP\",\"internet\",\"\",0,0\r\n"));
+	test_check("no Siemens compression", reply_has("AT^SGDCONT=1,\"IP\",\"internet\",\"\",1", "+CME ERROR: "));
+	test_check("compression", reply_has("AT+CGDCONT=1,\"IP\",\"internet\",\"\",2,3", "\r\nOK\r\n"));
+	at("AT+CGDCONT=1,\"IP\",\"internet\"");
 	at("AT+CGQREQ=1,1,2,3,4,31");
 	test_check("QoS read", reply_has("AT+CGQREQ?", "+CGQREQ: 1,1,2,3,4,31\r\n"));
 	at("AT+CGREG=1");
@@ -334,6 +356,7 @@ int main(void) {
 	test_pin();
 	test_files();
 	test_phonebook();
+	test_siemens_phonebook();
 	test_sms();
 	test_siemens();
 	test_call_control();
