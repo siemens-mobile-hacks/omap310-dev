@@ -93,6 +93,7 @@ timeout = 240
 devices = ["siemens-sx1"]
 emulator_args = ["--sim", "none"]
 audio_capture = true
+audio_input = true
 
 [modem-ppp]
 devices = ["siemens-sx1"]

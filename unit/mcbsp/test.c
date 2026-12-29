@@ -169,6 +169,23 @@ static void test_transmitter_flags(void) {
 	mcbsp_close();
 }
 
+/* SPRU592E does not describe this case; the sound driver of the SX1 relies on it. Not measured on hardware. */
+static void test_word_written_in_reset(void) {
+	test_category("Word written in reset");
+	mcbsp_close();
+	MCBSP_DXR1(MCBSP3_BASE) = 0x1234;
+	mcbsp_open_loopback(MCBSP_XCR1_XWDLEN1_BITS_16, MCBSP_SPCR1_RJUST_RIGHT_ZERO, FRAME_CYCLES);
+	test_check("XRDY after XRST = 1", mcbsp_wait_for_spcr2(MCBSP_SPCR2_XRDY));
+	MCBSP_DXR1(MCBSP3_BASE) = 0x5678;
+
+	mcbsp_start_frames();
+	test_check("first word received", mcbsp_wait_for_spcr1(MCBSP_SPCR1_RRDY));
+	test_eq_u32("the word written in reset", 0x1234, MCBSP_DRR1(MCBSP3_BASE));
+	test_check("second word received", mcbsp_wait_for_spcr1(MCBSP_SPCR1_RRDY));
+	test_eq_u32("the word written after it", 0x5678, MCBSP_DRR1(MCBSP3_BASE));
+	mcbsp_close();
+}
+
 /* SPRU592E Tables 7-16 and 7-17 */
 static void test_justification(void) {
 	static const struct {
@@ -439,6 +456,7 @@ int main(void) {
 	test_peripheral_reset();
 	test_clkx_gpio();
 	test_transmitter_flags();
+	test_word_written_in_reset();
 	test_justification();
 	test_frame_rate();
 	test_receiver_overrun();
