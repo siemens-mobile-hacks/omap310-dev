@@ -22,6 +22,8 @@
 #define HELLO_USER_DATA			"05C8329BFD06"
 /* 3GPP TS 27.005 section 3.4.1: a message stored in the SIM. */
 #define CMTI_PREFIX				"+CMTI: \"SM\","
+/* 3GPP TS 24.011 sections 5.3.2.1 and 6.3.1: the CP-ACK and the RP-ACK of a received message, with a margin. */
+#define SMS_ACKNOWLEDGE_MS		5000
 
 /* 3GPP TS 27.007 sections 7.2 and 7.3: registered in the home network, with its location area. */
 static void test_registration(void) {
@@ -118,6 +120,18 @@ static void test_routed_text(void) {
 		strstr(reply, ",145,5\r\nHello") != NULL);
 }
 
+/*
+ * 3GPP TS 27.007 section 7.3 and 3GPP TS 24.008 section 4.3.4: +COPS=2 answers once the IMSI detach has ended. The
+ * detach releases every MM connection, so the last short message is acknowledged first: the network keeps no
+ * transaction with this mobile for the next test with the same IMSI.
+ */
+static void test_deregistration(void) {
+	test_category("Deregistration");
+	stopwatch_t start = stopwatch_get();
+	while (stopwatch_elapsed_ms(start) < SMS_ACKNOWLEDGE_MS);
+	test_check("deregistered", strstr(at_wait("AT+COPS=2", NETWORK_TIMEOUT_MS), "\r\nOK\r\n") != NULL);
+}
+
 int main(void) {
 	test_start("GSM modem network test");
 	uart_select_pads();
@@ -130,5 +144,6 @@ int main(void) {
 	test_attach();
 	test_sms_to_self();
 	test_routed_text();
+	test_deregistration();
 	return test_finish();
 }

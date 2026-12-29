@@ -158,6 +158,15 @@ static void test_long_string(void) {
 	test_check("dialogue ends", wait_for_reply("AT", "+CUSD: ", NETWORK_TIMEOUT_MS));
 }
 
+/*
+ * 3GPP TS 27.007 section 7.3 and 3GPP TS 24.008 section 4.3.4: +COPS=2 answers once the IMSI detach has ended, so the
+ * network has released this mobile and keeps no transaction with it for the next test with the same IMSI.
+ */
+static void test_deregistration(void) {
+	test_category("Deregistration");
+	test_check("deregistered", strstr(at_wait("AT+COPS=2", NETWORK_TIMEOUT_MS), "\r\nOK\r\n") != NULL);
+}
+
 int main(void) {
 	test_start("GSM modem USSD test");
 	uart_select_pads();
@@ -175,5 +184,6 @@ int main(void) {
 	test_sms_during_dialogue();
 	test_long_string();
 	test_sx1_profile();
+	test_deregistration();
 	return test_finish();
 }
