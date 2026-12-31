@@ -125,14 +125,19 @@ static void test_siemens(void) {
 }
 
 /*
- * 3GPP TS 27.007 sections 6.7, 7.11, 7.13 and 7.15: the bearer is a TA setting; call actions need a call or the
- * network. The built-in cell refuses the MM connection of a USSD string, which ends with <m> 4.
+ * 3GPP TS 27.007 sections 6.7, 7.11, 7.13 and 7.15, R75 AT+VTS and AT+VTD: the bearer and the length of the tones are
+ * TA settings; call actions need a call or the network. The built-in cell refuses the MM connection of a USSD string,
+ * which ends with <m> 4.
  */
 static void test_call_control(void) {
 	test_category("Call control");
 	at("AT+CBST=71");
 	test_check("bearer read", reply_has("AT+CBST?", "+CBST: 71,0,1\r\n"));
 	test_check("no call to hold", reply_has("AT+CHLD=1", "+CME ERROR: operation not allowed\r\n"));
+	test_check("no call for a tone", reply_has("AT+VTS=\"12#\"", "+CME ERROR: operation not allowed\r\n"));
+	test_check("not a digit", reply_has("AT+VTS=E", "+CME ERROR: invalid characters in text string\r\n"));
+	at("AT+VTD=5");
+	test_check("tone duration read", reply_has("AT+VTD?", "\r\n5\r\n"));
 	test_check("forwarding needs the network", reply_has("AT+CCFC=0,2", "+CME ERROR: no network service\r\n"));
 	at("AT+CUSD=1");
 	test_check("USSD reporting read", reply_has("AT+CUSD?", "+CUSD: 1\r\n"));

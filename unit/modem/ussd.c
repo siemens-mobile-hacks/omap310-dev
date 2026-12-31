@@ -112,15 +112,17 @@ static void test_sms_during_dialogue(void) {
 }
 
 /*
- * The channel profiles AT&F1 to AT&F3 of the SX1 modem select UCS2 and show the USSD-String in hexadecimal octets,
- * which the Symbian telephony server of the SX1 relies on; R75 documents only AT&F0. ITU-T V.250 section 6.1.2: a
- * value the DCE does not recognize gives ERROR.
+ * The channel profiles AT&F2 and AT&F3 of the SX1 modem select UCS2 and AT&F1 does not (SX1 E-GOLD firmware v15,
+ * 9ff07c). The Symbian telephony server relies on UCS2 and on the USSD-String in hexadecimal octets; R75 documents
+ * only AT&F0. ITU-T V.250 section 6.1.2: a value the DCE does not recognize gives ERROR.
  */
 static void test_sx1_profile(void) {
 	test_category("SX1 channel profile");
 	test_check("unknown profile refused",
 		reply_has("AT&F256", "\r\nERROR\r\n") && reply_has("AT+CSCS?", "+CSCS: \"GSM\""));
-	test_check("profile 1", reply_has("AT&F1", "\r\nOK\r\n"));
+	test_check("profile 1", reply_has("AT&F1", "\r\nOK\r\n") && reply_has("AT+CSCS?", "+CSCS: \"GSM\""));
+	test_check("profile 1 without the caller number", reply_has("AT+CLIP?", "+CLIP: 0,"));
+	test_check("profile 2", reply_has("AT&F2", "\r\nOK\r\n") && reply_has("AT+CLIP?", "+CLIP: 1,"));
 	test_check("MSISDN asked in UCS2", reply_has("AT+CUSD=1,\"" OWN_MSISDN_UCS2 "\"", "\r\nOK\r\n"));
 	test_check("answer in octets",
 		wait_for_reply("AT", "+CUSD: 0,\"" YOUR_EXTENSION_PACKED "\",15", NETWORK_TIMEOUT_MS));
