@@ -89,6 +89,11 @@ devices = ["siemens-sx1"]
 emulator_args = ["--sim-imsi", "001010123456789", "--gsm-trxmux", "127.0.0.1:5750"]
 timeout = 240
 
+[modem-call]
+devices = ["siemens-sx1"]
+emulator_args = ["--sim-imsi", "001010123456789", "--gsm-trxmux", "127.0.0.1:5750"]
+timeout = 240
+
 [modem-sound]
 devices = ["siemens-sx1"]
 emulator_args = ["--sim", "none"]
