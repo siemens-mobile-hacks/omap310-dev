@@ -51,7 +51,7 @@ static void test_reset_values(void) {
 	test_eq_u32("KBD_MASKIT", 0, MPUIO_KBD_MASKIT);
 	test_eq_u32("GPIO_MASKIT", 0, MPUIO_GPIO_MASKIT);
 	test_eq_u32("GPIO_DEBOUNCING_REG", 0, MPUIO_GPIO_DEBOUNCING_REG);
-#ifdef BOARD_GPIO_PULL_RESISTORS_A_KB0
+#ifdef BOARD_GPIO_PULL_RESISTORS_A_KB0_SOFIA_SOF_VDD_IO
 	test_eq_u32("KBR_LATCH reads the row pullups", MPUIO_KBR_LATCH_KBR_LATCH, MPUIO_KBR_LATCH);
 	test_eq_u32("KBD_INT without a key", 0, MPUIO_KBD_INT);
 #endif
