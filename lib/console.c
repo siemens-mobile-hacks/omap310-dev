@@ -1,10 +1,16 @@
 #include "console.h"
 
+#include <omap.h>
+
 #include "uart.h"
+
+#define Y14_UART1_TX	1
 
 static console_output_t *console_output;
 
 void console_init(void) {
+	CONFIG_FUNC_MUX_CTRL_9 = (CONFIG_FUNC_MUX_CTRL_9 & ~CONFIG_FUNC_MUX_CTRL_9_CONF_TX1_R) |
+		(Y14_UART1_TX << CONFIG_FUNC_MUX_CTRL_9_CONF_TX1_R_SHIFT);
 	uart_init(CONSOLE_UART, CONSOLE_BAUD_RATE);
 }
 
